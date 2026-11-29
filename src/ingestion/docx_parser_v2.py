@@ -2,8 +2,10 @@
 import re
 from pathlib import Path
 from uuid import uuid4
+from zipfile import BadZipFile
 
 from docx import Document
+from docx.opc.exceptions import PackageNotFoundError
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
@@ -11,6 +13,10 @@ from src.editorial_pipeline.screening_models import (
     ManuscriptData,
     TextBlock,
 )
+
+
+class DocumentParsingError(Exception):
+    """Raised when a document cannot be parsed."""
 
 
 SECTION_ALIASES = {
@@ -91,7 +97,13 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
     if path.suffix.lower() != ".docx":
         raise ValueError("Unsupported document format")
 
-    doc = Document(path)
+    try:
+        doc = Document(path)
+
+    except (BadZipFile, PackageNotFoundError) as exc:
+        raise DocumentParsingError(
+            "Invalid or corrupted DOCX document"
+        ) from exc
 
     title = ""
     current_section = None
@@ -121,14 +133,32 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
 
     for item in doc.iter_inner_content():
 
+        # --- TABLE PROCESSING ---
+
         if isinstance(item, Table):
+
+            has_merged_cells = bool(
+                item._tbl.xpath(
+                    ".//w:gridSpan | .//w:vMerge"
+                )
+            )
+
+            if has_merged_cells:
+                warnings.append(
+                    "Merged table cells detected; "
+                    "table structure may be ambiguous"
+                )
+
             table_text = extract_table_text(item)
 
             if table_text.strip():
                 add_block(table_text, current_section)
 
                 if current_section:
-                    append_section(current_section, table_text)
+                    append_section(
+                        current_section,
+                        table_text,
+                    )
 
             if any(
                 cell.tables
@@ -141,12 +171,16 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
 
             continue
 
+        # --- PARAGRAPH PROCESSING ---
+
         if not isinstance(item, Paragraph):
             continue
 
         paragraph_number += 1
         text = item.text.strip()
         style = item.style.name.lower() if item.style else ""
+
+        # --- IMAGE DETECTION ---
 
         has_image = bool(
             item._p.xpath(".//w:drawing | .//w:pict")
@@ -161,6 +195,8 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
         if not text:
             continue
 
+        # --- SECTION RECOGNITION ---
+
         section = recognize_section(text)
 
         if section:
@@ -174,6 +210,59 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
             )
 
             continue
+
+        # --- INLINE ABSTRACT ---
+
+        inline_abstract = re.match(
+            r"^abstract\s*:\s*(.+)$",
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
+        if inline_abstract:
+            current_section = "abstract"
+
+            abstract_text = inline_abstract.group(1).strip()
+
+            append_section("abstract", abstract_text)
+
+            add_block(
+                text,
+                current_section,
+                paragraph_number,
+            )
+
+            continue
+
+        # --- INLINE KEYWORDS ---
+
+        inline_keywords = re.match(
+            r"^(?:keywords|key words)\s*:\s*(.+)$",
+            text,
+            flags=re.IGNORECASE | re.DOTALL,
+        )
+
+        if inline_keywords:
+            current_section = "keywords"
+
+            keywords.extend(
+                extract_keywords(inline_keywords.group(1))
+            )
+
+            append_section(
+                "keywords",
+                inline_keywords.group(1),
+            )
+
+            add_block(
+                text,
+                current_section,
+                paragraph_number,
+            )
+
+            continue
+
+        # --- TITLE EXTRACTION ---
 
         if (
             not title
@@ -194,22 +283,7 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
             add_block(text, None, paragraph_number)
             continue
 
-        inline_keywords = re.match(
-            r"^(?:keywords|key words)\s*:\s*(.+)$",
-            text,
-            flags=re.IGNORECASE,
-        )
-
-        if inline_keywords:
-            current_section = "keywords"
-
-            keywords.extend(
-                extract_keywords(inline_keywords.group(1))
-            )
-
-            append_section("keywords", inline_keywords.group(1))
-            add_block(text, current_section, paragraph_number)
-            continue
+        # --- SECTION CONTENT ---
 
         if current_section == "keywords":
             keywords.extend(extract_keywords(text))
@@ -222,6 +296,8 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
             current_section,
             paragraph_number,
         )
+
+    # --- FINAL DATA NORMALIZATION ---
 
     normalized_sections = {
         name: "\n".join(content)
