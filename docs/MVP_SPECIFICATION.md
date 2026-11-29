@@ -1,7 +1,7 @@
 ﻿# AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.1.0
+Version: 0.2.0
 Status: Draft
 Date: 2026-11-29
 
@@ -22,7 +22,7 @@ and does not replace expert peer review.
 
 ### Included
 
-- DOCX and text-based PDF ingestion
+- DOCX manuscript ingestion
 - Manuscript structure recognition
 - Configurable journal requirements
 - Scientific and editorial screening
@@ -41,6 +41,7 @@ and does not replace expert peer review.
 - Language correction
 - Editorial management system integration
 - Reviewer matching (deferred to a later phase)
+- PDF and LaTeX ingestion (deferred to a later phase)
 - OCR and advanced image analysis
 
 ## 3. Assessment categories
@@ -193,10 +194,28 @@ detect every methodological issue or establish
 research misconduct.
 
 Extracted text may differ from the original document
-structure, particularly in complex PDF files.
+structure, particularly in complex DOCX files.
 
 Verification that a source excerpt exists does not
 establish that the associated scientific claim
 is correct.
 
 All generated findings require human verification.
+
+
+## 15. Document format strategy
+
+The MVP focuses exclusively on DOCX manuscripts,
+reflecting the submission workflow of the target
+scientific journals.
+
+DOCX provides access to document structure,
+paragraphs, headings and table content before
+production-stage conversion to PDF.
+
+PDF and LaTeX support may be introduced in future
+versions if justified by editorial requirements.
+
+This decision reduces implementation complexity
+and prioritizes the reliability of scientific
+and editorial screening.
