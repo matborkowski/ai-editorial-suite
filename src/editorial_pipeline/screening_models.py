@@ -190,6 +190,35 @@ class ScreeningReport(BaseModel):
 
 
 class JournalConfig(BaseModel):
+    @model_validator(mode="after")
+    def validate_keyword_limits(self):
+        if (
+            self.min_keywords is not None
+            and self.max_keywords is not None
+            and self.min_keywords > self.max_keywords
+        ):
+            raise ValueError(
+                "Minimum keyword count exceeds maximum"
+            )
+
+        return self
+
+    max_title_words: int | None = Field(
+        default=None, ge=1
+    )
+
+    min_keywords: int | None = Field(
+        default=None, ge=0
+    )
+
+    max_keywords: int | None = Field(
+        default=None, ge=0
+    )
+
+    abstract_required: bool = True
+    keywords_required: bool = True
+    unique_keywords_required: bool = False
+
     journal_name: str = Field(min_length=1)
     scope_description: str = ""
     scope_keywords: list[str] = Field(default_factory=list)
@@ -213,3 +242,4 @@ class JournalConfig(BaseModel):
             )
 
         return self
+

@@ -157,7 +157,7 @@ def check_completeness(
 
     abstract = manuscript.abstract.strip()
 
-    if not abstract:
+    if not abstract and config.abstract_required:
 
         add_finding(
             rule_id="COMP-002",
@@ -173,7 +173,7 @@ def check_completeness(
             ),
         )
 
-    else:
+    elif abstract:
 
         word_count = count_words(abstract)
 
@@ -229,7 +229,7 @@ def check_completeness(
 
     # --- KEYWORDS ---
 
-    if not any(
+    if config.keywords_required and not any(
         keyword.strip()
         for keyword in manuscript.keywords
     ):
