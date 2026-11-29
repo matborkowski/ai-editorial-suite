@@ -1,0 +1,252 @@
+
+import re
+from pathlib import Path
+from uuid import uuid4
+
+from docx import Document
+from docx.table import Table
+from docx.text.paragraph import Paragraph
+
+from src.editorial_pipeline.screening_models import (
+    ManuscriptData,
+    TextBlock,
+)
+
+
+SECTION_ALIASES = {
+    "abstract": "abstract",
+    "keywords": "keywords",
+    "key words": "keywords",
+    "introduction": "introduction",
+    "background": "background",
+    "materials": "materials",
+    "methods": "methods",
+    "materials and methods": "methods",
+    "materials & methods": "methods",
+    "methodology": "methods",
+    "experimental": "methods",
+    "experimental section": "methods",
+    "results": "results",
+    "discussion": "discussion",
+    "results and discussion": "results_and_discussion",
+    "results & discussion": "results_and_discussion",
+    "conclusion": "conclusion",
+    "conclusions": "conclusion",
+    "references": "references",
+    "funding": "funding",
+    "acknowledgments": "acknowledgments",
+    "acknowledgements": "acknowledgments",
+    "conflict of interest": "conflicts_of_interest",
+    "conflicts of interest": "conflicts_of_interest",
+    "data availability": "data_availability",
+    "supplementary materials": "supplementary_materials",
+}
+
+
+def normalize_heading(text: str) -> str:
+    text = text.strip().lower()
+
+    text = re.sub(
+        r"^\d+(?:\.\d+)*[.)]?\s+",
+        "",
+        text,
+    )
+
+    return text.rstrip(".:").strip()
+
+
+def recognize_section(text: str) -> str | None:
+    normalized = normalize_heading(text)
+    return SECTION_ALIASES.get(normalized)
+
+
+def extract_table_text(table: Table) -> str:
+    rows = []
+
+    for row in table.rows:
+        cells = [
+            cell.text.strip().replace("\n", " ")
+            for cell in row.cells
+        ]
+
+        rows.append(" | ".join(cells))
+
+    return "\n".join(rows)
+
+
+def extract_keywords(text: str) -> list[str]:
+    return [
+        keyword.strip()
+        for keyword in re.split(r"[;,]", text)
+        if keyword.strip()
+    ]
+
+
+def extract_manuscript(path: str | Path) -> ManuscriptData:
+    path = Path(path)
+
+    if not path.exists():
+        raise FileNotFoundError(path)
+
+    if path.suffix.lower() != ".docx":
+        raise ValueError("Unsupported document format")
+
+    doc = Document(path)
+
+    title = ""
+    current_section = None
+    paragraph_number = 0
+
+    keywords = []
+    sections = {}
+    text_blocks = []
+    warnings = []
+
+    def add_block(
+        text: str,
+        section: str | None,
+        paragraph: int | None = None,
+    ) -> None:
+        block = TextBlock(
+            block_id=f"BLOCK-{len(text_blocks) + 1:04d}",
+            text=text,
+            section=section,
+            paragraph=paragraph,
+        )
+
+        text_blocks.append(block)
+
+    def append_section(section: str, text: str) -> None:
+        sections.setdefault(section, []).append(text)
+
+    for item in doc.iter_inner_content():
+
+        if isinstance(item, Table):
+            table_text = extract_table_text(item)
+
+            if table_text.strip():
+                add_block(table_text, current_section)
+
+                if current_section:
+                    append_section(current_section, table_text)
+
+            if any(
+                cell.tables
+                for row in item.rows
+                for cell in row.cells
+            ):
+                warnings.append(
+                    "Nested table content may be incomplete"
+                )
+
+            continue
+
+        if not isinstance(item, Paragraph):
+            continue
+
+        paragraph_number += 1
+        text = item.text.strip()
+        style = item.style.name.lower() if item.style else ""
+
+        has_image = bool(
+            item._p.xpath(".//w:drawing | .//w:pict")
+        )
+
+        if has_image:
+            warnings.append(
+                f"Image detected in paragraph "
+                f"{paragraph_number}; image content not assessed"
+            )
+
+        if not text:
+            continue
+
+        section = recognize_section(text)
+
+        if section:
+            current_section = section
+            sections.setdefault(section, [])
+
+            add_block(
+                text,
+                section,
+                paragraph_number,
+            )
+
+            continue
+
+        if (
+            not title
+            and current_section is None
+            and (
+                style == "title"
+                or style == "normal"
+                or style.startswith("heading")
+            )
+        ):
+            title = text
+
+            if style != "title":
+                warnings.append(
+                    "Title inferred from the first eligible paragraph"
+                )
+
+            add_block(text, None, paragraph_number)
+            continue
+
+        inline_keywords = re.match(
+            r"^(?:keywords|key words)\s*:\s*(.+)$",
+            text,
+            flags=re.IGNORECASE,
+        )
+
+        if inline_keywords:
+            current_section = "keywords"
+
+            keywords.extend(
+                extract_keywords(inline_keywords.group(1))
+            )
+
+            append_section("keywords", inline_keywords.group(1))
+            add_block(text, current_section, paragraph_number)
+            continue
+
+        if current_section == "keywords":
+            keywords.extend(extract_keywords(text))
+
+        if current_section:
+            append_section(current_section, text)
+
+        add_block(
+            text,
+            current_section,
+            paragraph_number,
+        )
+
+    normalized_sections = {
+        name: "\n".join(content)
+        for name, content in sections.items()
+    }
+
+    if not title:
+        warnings.append("Manuscript title not identified")
+
+    if not normalized_sections.get("abstract"):
+        warnings.append("Abstract not identified")
+
+    if not text_blocks:
+        warnings.append("No extractable text identified")
+
+    return ManuscriptData(
+        manuscript_id=str(uuid4()),
+        title=title,
+        abstract=normalized_sections.get("abstract", ""),
+        keywords=list(dict.fromkeys(keywords)),
+        sections=normalized_sections,
+        text_blocks=text_blocks,
+        full_text="\n".join(
+            block.text for block in text_blocks
+        ),
+        source_format="docx",
+        extraction_warnings=list(dict.fromkeys(warnings)),
+    )
