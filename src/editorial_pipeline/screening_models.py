@@ -203,6 +203,33 @@ class JournalConfig(BaseModel):
 
         return self
 
+    @model_validator(mode="after")
+    def validate_required_metadata(self):
+
+        required = {
+            section.strip().casefold().replace("_", " ")
+            for section in self.required_sections
+        }
+
+        if not self.abstract_required and "abstract" in required:
+            raise ValueError(
+                "Abstract cannot be both optional and required"
+            )
+
+        if not self.keywords_required and required.intersection(
+            {"keywords", "key words"}
+        ):
+            raise ValueError(
+                "Keywords cannot be both optional and required"
+            )
+
+        if self.keywords_required and self.max_keywords == 0:
+            raise ValueError(
+                "Required keywords cannot have a maximum count of zero"
+            )
+
+        return self
+
     max_title_words: int | None = Field(
         default=None, ge=1
     )

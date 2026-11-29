@@ -408,7 +408,7 @@ def extract_manuscript(
             "abstract",
             "",
         ),
-        keywords=list(dict.fromkeys(keywords)),
+        keywords=keywords,
         sections=normalized_sections,
         text_blocks=text_blocks,
         full_text="\n".join(

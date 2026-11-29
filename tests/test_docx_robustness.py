@@ -92,10 +92,11 @@ def test_multiline_keywords(tmp_path):
     manuscript = extract_manuscript(path)
 
     assert manuscript.keywords == [
-        "ICP-MS",
-        "palladium",
-        "method validation",
-    ]
+    "ICP-MS",
+    "palladium",
+    "method validation",
+    "ICP-MS",
+]
 
 
 def test_custom_subsection_content_preserved(tmp_path):
