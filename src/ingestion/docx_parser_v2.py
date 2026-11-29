@@ -10,13 +10,18 @@ from docx.table import Table
 from docx.text.paragraph import Paragraph
 
 from src.editorial_pipeline.screening_models import (
+    BlockType,
     ManuscriptData,
     TextBlock,
 )
 
+from src.ingestion.block_classifier import (
+    classify_paragraph,
+)
+
 
 class DocumentParsingError(Exception):
-    """Raised when a document cannot be parsed."""
+    """Raised when a DOCX document cannot be parsed."""
 
 
 SECTION_ALIASES = {
@@ -50,6 +55,7 @@ SECTION_ALIASES = {
 
 
 def normalize_heading(text: str) -> str:
+
     text = text.strip().lower()
 
     text = re.sub(
@@ -62,14 +68,18 @@ def normalize_heading(text: str) -> str:
 
 
 def recognize_section(text: str) -> str | None:
-    normalized = normalize_heading(text)
-    return SECTION_ALIASES.get(normalized)
+
+    return SECTION_ALIASES.get(
+        normalize_heading(text)
+    )
 
 
 def extract_table_text(table: Table) -> str:
+
     rows = []
 
     for row in table.rows:
+
         cells = [
             cell.text.strip().replace("\n", " ")
             for cell in row.cells
@@ -81,6 +91,7 @@ def extract_table_text(table: Table) -> str:
 
 
 def extract_keywords(text: str) -> list[str]:
+
     return [
         keyword.strip()
         for keyword in re.split(r"[;,]", text)
@@ -88,7 +99,10 @@ def extract_keywords(text: str) -> list[str]:
     ]
 
 
-def extract_manuscript(path: str | Path) -> ManuscriptData:
+def extract_manuscript(
+    path: str | Path,
+) -> ManuscriptData:
+
     path = Path(path)
 
     if not path.exists():
@@ -98,9 +112,11 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
         raise ValueError("Unsupported document format")
 
     try:
+
         doc = Document(path)
 
     except (BadZipFile, PackageNotFoundError) as exc:
+
         raise DocumentParsingError(
             "Invalid or corrupted DOCX document"
         ) from exc
@@ -118,22 +134,29 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
         text: str,
         section: str | None,
         paragraph: int | None = None,
+        block_type: BlockType = BlockType.UNKNOWN,
     ) -> None:
-        block = TextBlock(
-            block_id=f"BLOCK-{len(text_blocks) + 1:04d}",
-            text=text,
-            section=section,
-            paragraph=paragraph,
+
+        text_blocks.append(
+            TextBlock(
+                block_id=f"BLOCK-{len(text_blocks) + 1:04d}",
+                text=text,
+                section=section,
+                paragraph=paragraph,
+                block_type=block_type,
+            )
         )
 
-        text_blocks.append(block)
+    def append_section(
+        section: str,
+        text: str,
+    ) -> None:
 
-    def append_section(section: str, text: str) -> None:
         sections.setdefault(section, []).append(text)
 
     for item in doc.iter_inner_content():
 
-        # --- TABLE PROCESSING ---
+        # --- TABLES ---
 
         if isinstance(item, Table):
 
@@ -144,6 +167,7 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
             )
 
             if has_merged_cells:
+
                 warnings.append(
                     "Merged table cells detected; "
                     "table structure may be ambiguous"
@@ -152,9 +176,15 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
             table_text = extract_table_text(item)
 
             if table_text.strip():
-                add_block(table_text, current_section)
+
+                add_block(
+                    table_text,
+                    current_section,
+                    block_type=BlockType.TABLE,
+                )
 
                 if current_section:
+
                     append_section(
                         current_section,
                         table_text,
@@ -165,48 +195,58 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
                 for row in item.rows
                 for cell in row.cells
             ):
+
                 warnings.append(
                     "Nested table content may be incomplete"
                 )
 
             continue
 
-        # --- PARAGRAPH PROCESSING ---
+        # --- PARAGRAPHS ---
 
         if not isinstance(item, Paragraph):
             continue
 
         paragraph_number += 1
+
         text = item.text.strip()
-        style = item.style.name.lower() if item.style else ""
 
-        # --- IMAGE DETECTION ---
-
-        has_image = bool(
-            item._p.xpath(".//w:drawing | .//w:pict")
+        style = (
+            item.style.name.lower()
+            if item.style
+            else ""
         )
 
-        if has_image:
+        if bool(
+            item._p.xpath(
+                ".//w:drawing | .//w:pict"
+            )
+        ):
+
             warnings.append(
                 f"Image detected in paragraph "
-                f"{paragraph_number}; image content not assessed"
+                f"{paragraph_number}; "
+                "image content not assessed"
             )
 
         if not text:
             continue
 
-        # --- SECTION RECOGNITION ---
+        # --- SECTION HEADINGS ---
 
         section = recognize_section(text)
 
         if section:
+
             current_section = section
+
             sections.setdefault(section, [])
 
             add_block(
                 text,
                 section,
                 paragraph_number,
+                BlockType.HEADING,
             )
 
             continue
@@ -220,16 +260,23 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
         )
 
         if inline_abstract:
+
             current_section = "abstract"
 
-            abstract_text = inline_abstract.group(1).strip()
+            abstract_text = (
+                inline_abstract.group(1).strip()
+            )
 
-            append_section("abstract", abstract_text)
+            append_section(
+                "abstract",
+                abstract_text,
+            )
 
             add_block(
                 text,
                 current_section,
                 paragraph_number,
+                BlockType.PARAGRAPH,
             )
 
             continue
@@ -243,61 +290,93 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
         )
 
         if inline_keywords:
+
             current_section = "keywords"
 
+            keyword_text = inline_keywords.group(1)
+
             keywords.extend(
-                extract_keywords(inline_keywords.group(1))
+                extract_keywords(keyword_text)
             )
 
             append_section(
                 "keywords",
-                inline_keywords.group(1),
+                keyword_text,
             )
 
             add_block(
                 text,
                 current_section,
                 paragraph_number,
+                BlockType.PARAGRAPH,
             )
 
             continue
 
-        # --- TITLE EXTRACTION ---
+        # --- PARAGRAPH CLASSIFICATION ---
+
+        block_type = classify_paragraph(
+            text,
+            style,
+        )
+
+        # --- TITLE IDENTIFICATION ---
 
         if (
             not title
             and current_section is None
+            and block_type not in (
+                BlockType.TABLE_CAPTION,
+                BlockType.FIGURE_CAPTION,
+            )
             and (
                 style == "title"
                 or style == "normal"
                 or style.startswith("heading")
             )
         ):
+
             title = text
 
             if style != "title":
+
                 warnings.append(
-                    "Title inferred from the first eligible paragraph"
+                    "Title inferred from the first "
+                    "eligible paragraph"
                 )
 
-            add_block(text, None, paragraph_number)
+            add_block(
+                text,
+                None,
+                paragraph_number,
+                BlockType.TITLE,
+            )
+
             continue
 
-        # --- SECTION CONTENT ---
+        # --- KEYWORDS AND SECTION CONTENT ---
 
         if current_section == "keywords":
-            keywords.extend(extract_keywords(text))
+
+            keywords.extend(
+                extract_keywords(text)
+            )
 
         if current_section:
-            append_section(current_section, text)
+
+            append_section(
+                current_section,
+                text,
+            )
 
         add_block(
             text,
             current_section,
             paragraph_number,
+            block_type,
         )
 
-    # --- FINAL DATA NORMALIZATION ---
+    # --- FINAL MANUSCRIPT DATA ---
 
     normalized_sections = {
         name: "\n".join(content)
@@ -305,24 +384,39 @@ def extract_manuscript(path: str | Path) -> ManuscriptData:
     }
 
     if not title:
-        warnings.append("Manuscript title not identified")
+
+        warnings.append(
+            "Manuscript title not identified"
+        )
 
     if not normalized_sections.get("abstract"):
-        warnings.append("Abstract not identified")
+
+        warnings.append(
+            "Abstract not identified"
+        )
 
     if not text_blocks:
-        warnings.append("No extractable text identified")
+
+        warnings.append(
+            "No extractable text identified"
+        )
 
     return ManuscriptData(
         manuscript_id=str(uuid4()),
         title=title,
-        abstract=normalized_sections.get("abstract", ""),
+        abstract=normalized_sections.get(
+            "abstract",
+            "",
+        ),
         keywords=list(dict.fromkeys(keywords)),
         sections=normalized_sections,
         text_blocks=text_blocks,
         full_text="\n".join(
-            block.text for block in text_blocks
+            block.text
+            for block in text_blocks
         ),
         source_format="docx",
-        extraction_warnings=list(dict.fromkeys(warnings)),
+        extraction_warnings=list(
+            dict.fromkeys(warnings)
+        ),
     )

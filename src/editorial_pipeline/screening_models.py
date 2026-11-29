@@ -36,7 +36,18 @@ class EvidenceStatus(str, Enum):
     NOT_APPLICABLE = "not_applicable"
 
 
+class BlockType(str, Enum):
+    PARAGRAPH = "paragraph"
+    TITLE = "title"
+    HEADING = "heading"
+    TABLE = "table"
+    TABLE_CAPTION = "table_caption"
+    FIGURE_CAPTION = "figure_caption"
+    UNKNOWN = "unknown"
+
+
 class TextBlock(BaseModel):
+    block_type: BlockType = BlockType.UNKNOWN
     block_id: str = Field(min_length=1)
     text: str = Field(min_length=1)
     section: str | None = None
