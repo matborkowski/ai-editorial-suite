@@ -1,0 +1,204 @@
+
+from enum import Enum
+
+from typing import Literal
+
+from pydantic import BaseModel, Field, model_validator
+
+
+class AssessmentCategory(str, Enum):
+    SCOPE = "scope"
+    METHODOLOGY = "methodology"
+    STATISTICS = "statistics"
+    CONSISTENCY = "consistency"
+    COMPLETENESS = "completeness"
+
+
+class Severity(str, Enum):
+    CRITICAL = "critical"
+    MAJOR = "major"
+    MINOR = "minor"
+    INFO = "info"
+
+
+class AssessmentStatus(str, Enum):
+    NO_ISSUES_DETECTED = "no_issues_detected"
+    ISSUES_DETECTED = "issues_detected"
+    NOT_ASSESSED = "not_assessed"
+    NOT_APPLICABLE = "not_applicable"
+    INSUFFICIENT_INFORMATION = "insufficient_information"
+
+
+class EvidenceStatus(str, Enum):
+    NOT_VERIFIED = "not_verified"
+    VERIFIED = "verified"
+    NOT_FOUND = "not_found"
+    NOT_APPLICABLE = "not_applicable"
+
+
+class TextBlock(BaseModel):
+    block_id: str = Field(min_length=1)
+    text: str = Field(min_length=1)
+    section: str | None = None
+    page: int | None = Field(default=None, ge=1)
+    paragraph: int | None = Field(default=None, ge=1)
+
+
+class Evidence(BaseModel):
+    block_id: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    status: EvidenceStatus = EvidenceStatus.NOT_VERIFIED
+
+
+class Finding(BaseModel):
+    finding_id: str = Field(min_length=1)
+    category: AssessmentCategory
+    severity: Severity
+    title: str = Field(min_length=1)
+    description: str = Field(min_length=1)
+    evidence: list[Evidence] = Field(default_factory=list)
+    recommended_action: str = Field(min_length=1)
+
+
+
+class ManuscriptData(BaseModel):
+    manuscript_id: str = Field(min_length=1)
+    title: str = ""
+    abstract: str = ""
+    keywords: list[str] = Field(default_factory=list)
+    sections: dict[str, str] = Field(default_factory=dict)
+    text_blocks: list[TextBlock] = Field(default_factory=list)
+    full_text: str = ""
+    source_format: str = ""
+    extraction_warnings: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_block_ids(self):
+        block_ids = [
+            block.block_id
+            for block in self.text_blocks
+        ]
+
+        if len(block_ids) != len(set(block_ids)):
+            raise ValueError("Duplicate text block identifiers")
+
+        return self
+
+
+class CategoryAssessment(BaseModel):
+    category: AssessmentCategory
+    status: AssessmentStatus = AssessmentStatus.NOT_ASSESSED
+    summary: str = ""
+    findings: list[Finding] = Field(default_factory=list)
+    assessed_block_ids: list[str] = Field(default_factory=list)
+    limitations: list[str] = Field(default_factory=list)
+
+    @model_validator(mode="after")
+    def validate_assessment(self):
+        for finding in self.findings:
+            if finding.category != self.category:
+                raise ValueError(
+                    "Finding category must match assessment category"
+                )
+
+        if self.status == AssessmentStatus.ISSUES_DETECTED:
+            if not self.findings:
+                raise ValueError(
+                    "Issues detected status requires findings"
+                )
+
+        incompatible_statuses = {
+            AssessmentStatus.NO_ISSUES_DETECTED,
+            AssessmentStatus.NOT_ASSESSED,
+            AssessmentStatus.NOT_APPLICABLE,
+        }
+
+        if self.status in incompatible_statuses and self.findings:
+            raise ValueError(
+                "Assessment status is incompatible with findings"
+            )
+
+        if len(self.assessed_block_ids) != len(
+            set(self.assessed_block_ids)
+        ):
+            raise ValueError("Duplicate assessed block identifiers")
+
+        return self
+
+
+class ScreeningReport(BaseModel):
+    report_id: str = Field(min_length=1)
+    manuscript_id: str = Field(min_length=1)
+    manuscript_title: str = ""
+    journal_name: str = ""
+    assessments: list[CategoryAssessment] = Field(default_factory=list)
+    summary: str = ""
+    limitations: list[str] = Field(default_factory=list)
+    human_verification_required: Literal[True] = True
+
+    @model_validator(mode="after")
+    def validate_report(self):
+        categories = [
+            assessment.category
+            for assessment in self.assessments
+        ]
+
+        if len(categories) != len(set(categories)):
+            raise ValueError("Duplicate assessment categories")
+
+        finding_ids = [
+            finding.finding_id
+            for assessment in self.assessments
+            for finding in assessment.findings
+        ]
+
+        if len(finding_ids) != len(set(finding_ids)):
+            raise ValueError("Duplicate finding identifiers")
+
+        return self
+
+    @property
+    def total_findings(self) -> int:
+        return sum(
+            len(assessment.findings)
+            for assessment in self.assessments
+        )
+
+    @property
+    def severity_counts(self) -> dict[str, int]:
+        counts = {
+            severity.value: 0
+            for severity in Severity
+        }
+
+        for assessment in self.assessments:
+            for finding in assessment.findings:
+                counts[finding.severity.value] += 1
+
+        return counts
+
+
+class JournalConfig(BaseModel):
+    journal_name: str = Field(min_length=1)
+    scope_description: str = ""
+    scope_keywords: list[str] = Field(default_factory=list)
+    manuscript_type: str = "research_article"
+    min_abstract_words: int | None = Field(default=None, ge=0)
+    max_abstract_words: int | None = Field(default=None, ge=1)
+    required_sections: list[str] = Field(default_factory=list)
+    language: str = "english"
+    external_ai_allowed: bool = False
+    local_ai_allowed: bool = False
+
+    @model_validator(mode="after")
+    def validate_abstract_limits(self):
+        if (
+            self.min_abstract_words is not None
+            and self.max_abstract_words is not None
+            and self.min_abstract_words > self.max_abstract_words
+        ):
+            raise ValueError(
+                "Minimum abstract length cannot exceed maximum length"
+            )
+
+        return self
