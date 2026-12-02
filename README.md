@@ -18,11 +18,15 @@ Use Python 3.11+ (development has also used Python 3.14).
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-python -m pip install "python-docx>=1.2,<2" "pydantic>=2.7,<3" "pytest>=8"
+python -m pip install -r requirements-mvp.txt
 python -m pytest -q
 ```
 
 The existing requirements.txt also lists legacy optional dependencies; they are not needed for the current deterministic CLI.
+
+## Continuous integration
+
+The MVP tests workflow runs on pushes and pull requests using Windows and Ubuntu with Python 3.11 and 3.14. Each job installs only `requirements-mvp.txt`, runs the regression suite and executes the synthetic demonstration. No API credentials are required. Dependency installation requires network access; the tests and demonstration do not call external model APIs.
 
 ## Journal profile
 
@@ -41,7 +45,7 @@ The demonstration generates its own synthetic document. The second command assum
 
 ## Limitations and next steps
 
-Parser coverage is incomplete; extracted evidence is not proof of scientific validity. Independent evidence verification, scientific LLM assessment, controlled report persistence, CI, benchmark evaluation and user interface remain to be implemented.
+Parser coverage is incomplete; extracted evidence is not proof of scientific validity. Independent evidence verification, scientific LLM assessment, controlled report persistence, benchmark evaluation and user interface remain to be implemented.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md) and [privacy policy](docs/PRIVACY_POLICY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 
