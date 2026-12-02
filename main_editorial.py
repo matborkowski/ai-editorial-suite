@@ -1,46 +1,46 @@
+"""Supported CLI: deterministic screening only, no external transfer."""
 import argparse
 import json
-import logging
-from dotenv import load_dotenv
+from pathlib import Path
 
-from src.editorial_pipeline.pipeline import PipelineRunner
-from src.editorial_pipeline.steps.ingestion import IngestionStep
-from src.editorial_pipeline.steps.pre_desk_review import PreDeskReviewStep
-from src.editorial_pipeline.steps.reviewer_recommendation import ReviewerRecommendationStep
-from src.editorial_pipeline.steps.language_correction import LanguageCorrectionStep
-from src.editorial_pipeline.steps.persist import PersistStep
+from src.editorial_pipeline.privacy_models import (
+    DataClassification, ProcessingMode, ProcessingRequest,
+)
+from src.editorial_pipeline.screening_models import JournalConfig
+from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
+from src.editorial_pipeline.secure_pipeline import PipelineStatus
 
-load_dotenv()
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 
-def load_config(path: str = "src/editorial_pipeline/config/journal_config.json") -> dict:
-    with open(path, encoding="utf-8") as f:
-        return json.load(f)
-
-def main():
-    parser = argparse.ArgumentParser(description="AI Editorial Pipeline")
-    parser.add_argument("--path", required=True, help="Path to manuscript .docx file")
+def main(argv=None):
+    parser = argparse.ArgumentParser(description="AI Editorial Suite — deterministic demo")
+    parser.add_argument("--path", required=True)
     parser.add_argument("--config", default="src/editorial_pipeline/config/journal_config.json")
-    args = parser.parse_args()
+    parser.add_argument("--classification", choices=["unknown", "synthetic", "public", "confidential"], default="unknown")
+    parser.add_argument("--authorized", action="store_true", help="Confirm authorization for public demo documents")
+    args = parser.parse_args(argv)
+    try:
+        config = JournalConfig.model_validate_json(Path(args.config).read_text(encoding="utf-8-sig"))
+        request = ProcessingRequest(
+            classification=DataClassification(args.classification),
+            mode=ProcessingMode.DEMO,
+            processing_authorized=args.authorized,
+        )
+        result = ScreeningPipeline().run(args.path, request, config)
+    except Exception:
+        print("Screening failed.")
+        return 1
+    if result.status != PipelineStatus.COMPLETED or result.report is None:
+        print("Screening " + result.status.value + ".")
+        return 2 if result.status == PipelineStatus.DENIED else 1
+    # Do not print or persist manuscript content by default.
+    print(json.dumps({
+        "status": result.status.value,
+        "total_findings": result.report.total_findings,
+        "human_verification_required": result.report.human_verification_required,
+        "assessment_statuses": {a.category.value: a.status.value for a in result.report.assessments},
+    }, indent=2))
+    return 0
 
-    config = load_config(args.config)
-
-    pipeline = PipelineRunner(steps=[
-        IngestionStep(),
-        PreDeskReviewStep(model="gpt-4o"),
-        ReviewerRecommendationStep(),
-        LanguageCorrectionStep(),
-        PersistStep(output_dir="outputs"),
-    ])
-
-    ctx = pipeline.run(manuscript_path=args.path, config=config)
-
-    print(f"\n{'='*40}")
-    print(f"Recommendation : {ctx.recommendation.upper()}")
-    print(f"Report saved to: {ctx.data.get('report_path', 'N/A')}")
-    if ctx.errors:
-        print(f"Errors         : {ctx.errors}")
-    print(f"{'='*40}\n")
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
