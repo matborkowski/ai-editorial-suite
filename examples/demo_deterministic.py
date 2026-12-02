@@ -207,14 +207,14 @@ def print_report(report):
                 for evidence in finding.evidence:
 
                     print(
-                        f"  {evidence.block_id}: "
+                        f"  [{evidence.status.value.upper()}] {evidence.block_id}: "
                         f"{evidence.quote}"
                     )
 
             else:
 
                 print(
-                    "Evidence: absence-based finding; "
+                    "Evidence: no source quote supplied; "
                     "human verification required."
                 )
 
