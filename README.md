@@ -24,6 +24,10 @@ python -m pytest -q
 
 The existing requirements.txt also lists legacy optional dependencies; they are not needed for the current deterministic CLI.
 
+## Journal profile
+
+The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and synthetic demonstration load the same validated profile. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
+
 ## Run
 
 ```powershell
