@@ -1,9 +1,9 @@
 ﻿# AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.2.0
+Version: 0.2.1
 Status: Draft
-Date: 2026-11-29
+Date: 2026-12-02
 
 ## 1. Project objective
 
@@ -43,6 +43,8 @@ and does not replace expert peer review.
 - Reviewer matching (deferred to a later phase)
 - PDF and LaTeX ingestion (deferred to a later phase)
 - OCR and advanced image analysis
+
+The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Science, using a single shared JSON profile at `src/editorial_pipeline/config/journal_config.json`. Its requirements are illustrative. The screening engine remains journal-independent; multi-journal selection is deferred.
 
 ## 3. Assessment categories
 
