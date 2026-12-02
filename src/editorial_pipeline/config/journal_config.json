@@ -1,8 +1,35 @@
-﻿{
-  "journal_name": "Example Journal of Science",
-  "scope_keywords": ["machine learning", "neural networks", "AI"],
-  "min_abstract_words": 150,
-  "max_abstract_words": 300,
-  "required_sections": ["introduction", "methods", "results", "conclusion"],
-  "language": "english"
+{
+  "journal_name": "Synthetic Journal of Analytical Science",
+  "scope_description": "Analytical chemistry, instrumental analysis, analytical method development and validation, and applications of analytical methods.",
+  "scope_keywords": [
+    "analytical chemistry",
+    "instrumental analysis",
+    "method development",
+    "method validation",
+    "chromatography",
+    "mass spectrometry",
+    "spectroscopy",
+    "pharmaceutical analysis"
+  ],
+  "manuscript_type": "research_article",
+  "language": "english",
+  "abstract_required": true,
+  "min_abstract_words": 100,
+  "max_abstract_words": 250,
+  "max_title_words": 12,
+  "keywords_required": true,
+  "min_keywords": 3,
+  "max_keywords": 6,
+  "unique_keywords_required": true,
+  "required_sections": [
+    "introduction",
+    "methods",
+    "results",
+    "discussion",
+    "conclusion",
+    "funding",
+    "conflicts_of_interest"
+  ],
+  "local_ai_allowed": false,
+  "external_ai_allowed": false
 }
