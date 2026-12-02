@@ -24,6 +24,9 @@ from src.editorial_pipeline.screening.deterministic_engine import (
 )
 
 
+from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
+
+
 log = logging.getLogger(__name__)
 
 
@@ -94,6 +97,16 @@ class ScreeningPipeline:
                 ingestion=ingestion,
                 status=PipelineStatus.FAILED,
                 error="Deterministic screening failed",
+            )
+
+        try:
+            report = EvidenceVerifier(ingestion.manuscript).verify_report(report)
+        except Exception:
+            log.error("Evidence verification failed: run_id=%s", ingestion.run_id)
+            return ScreeningPipelineResult(
+                ingestion=ingestion,
+                status=PipelineStatus.FAILED,
+                error="Evidence verification failed",
             )
 
         return ScreeningPipelineResult(
