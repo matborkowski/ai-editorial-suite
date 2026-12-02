@@ -4,9 +4,7 @@ from tempfile import TemporaryDirectory
 
 from docx import Document
 
-from src.editorial_pipeline.screening_models import (
-    JournalConfig,
-)
+from src.editorial_pipeline.journal_config import load_journal_config
 
 from src.editorial_pipeline.privacy_models import (
     ProcessingRequest,
@@ -151,30 +149,7 @@ def create_synthetic_manuscript(path: Path):
 
 
 def create_journal_config():
-
-    return JournalConfig(
-        journal_name="Synthetic Journal of Analytical Science",
-        manuscript_type="research_article",
-        abstract_required=True,
-        min_abstract_words=100,
-        max_abstract_words=250,
-        max_title_words=12,
-        keywords_required=True,
-        min_keywords=3,
-        max_keywords=6,
-        unique_keywords_required=True,
-        required_sections=[
-            "introduction",
-            "methods",
-            "results",
-            "discussion",
-            "conclusion",
-            "funding",
-            "conflicts_of_interest",
-        ],
-        local_ai_allowed=False,
-        external_ai_allowed=False,
-    )
+    return load_journal_config()
 
 
 def print_report(report):
