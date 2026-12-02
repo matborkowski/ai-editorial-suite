@@ -1,12 +1,11 @@
 """Supported CLI: deterministic screening only, no external transfer."""
 import argparse
 import json
-from pathlib import Path
 
 from src.editorial_pipeline.privacy_models import (
     DataClassification, ProcessingMode, ProcessingRequest,
 )
-from src.editorial_pipeline.screening_models import JournalConfig
+from src.editorial_pipeline.journal_config import DEFAULT_CONFIG_PATH, load_journal_config
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 
@@ -14,12 +13,12 @@ from src.editorial_pipeline.secure_pipeline import PipelineStatus
 def main(argv=None):
     parser = argparse.ArgumentParser(description="AI Editorial Suite — deterministic demo")
     parser.add_argument("--path", required=True)
-    parser.add_argument("--config", default="src/editorial_pipeline/config/journal_config.json")
+    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
     parser.add_argument("--classification", choices=["unknown", "synthetic", "public", "confidential"], default="unknown")
     parser.add_argument("--authorized", action="store_true", help="Confirm authorization for public demo documents")
     args = parser.parse_args(argv)
     try:
-        config = JournalConfig.model_validate_json(Path(args.config).read_text(encoding="utf-8-sig"))
+        config = load_journal_config(args.config)
         request = ProcessingRequest(
             classification=DataClassification(args.classification),
             mode=ProcessingMode.DEMO,
