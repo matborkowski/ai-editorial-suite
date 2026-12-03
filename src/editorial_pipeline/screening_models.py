@@ -3,7 +3,7 @@ from enum import Enum
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 
 class AssessmentCategory(str, Enum):
@@ -207,6 +207,14 @@ class ScreeningReport(BaseModel):
 
 
 class JournalConfig(BaseModel):
+    """Validated, immutable journal profile; permissions default to denied."""
+
+    model_config = ConfigDict(
+        extra="forbid",
+        frozen=True,
+        revalidate_instances="always",
+    )
+
     @model_validator(mode="after")
     def validate_keyword_limits(self):
         if (
@@ -248,31 +256,31 @@ class JournalConfig(BaseModel):
         return self
 
     max_title_words: int | None = Field(
-        default=None, ge=1
+        default=None, ge=1, strict=True
     )
 
     min_keywords: int | None = Field(
-        default=None, ge=0
+        default=None, ge=0, strict=True
     )
 
     max_keywords: int | None = Field(
-        default=None, ge=0
+        default=None, ge=0, strict=True
     )
 
-    abstract_required: bool = True
-    keywords_required: bool = True
-    unique_keywords_required: bool = False
+    abstract_required: bool = Field(default=True, strict=True)
+    keywords_required: bool = Field(default=True, strict=True)
+    unique_keywords_required: bool = Field(default=False, strict=True)
 
     journal_name: str = Field(min_length=1)
     scope_description: str = ""
-    scope_keywords: list[str] = Field(default_factory=list)
+    scope_keywords: tuple[str, ...] = ()
     manuscript_type: str = "research_article"
-    min_abstract_words: int | None = Field(default=None, ge=0)
-    max_abstract_words: int | None = Field(default=None, ge=1)
-    required_sections: list[str] = Field(default_factory=list)
+    min_abstract_words: int | None = Field(default=None, ge=0, strict=True)
+    max_abstract_words: int | None = Field(default=None, ge=1, strict=True)
+    required_sections: tuple[str, ...] = ()
     language: str = "english"
-    external_ai_allowed: bool = False
-    local_ai_allowed: bool = False
+    external_ai_allowed: bool = Field(default=False, strict=True)
+    local_ai_allowed: bool = Field(default=False, strict=True)
 
     @model_validator(mode="after")
     def validate_abstract_limits(self):

@@ -409,7 +409,9 @@ def test_merged_findings(
 
     manuscript.sections.pop("methods")
 
-    journal_config.max_title_words = 2
+    journal_config = JournalConfig.model_validate({
+        **journal_config.model_dump(), "max_title_words": 2,
+    })
 
     report = DeterministicScreeningEngine().run(
         manuscript,

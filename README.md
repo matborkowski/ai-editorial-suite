@@ -33,6 +33,8 @@ The MVP tests workflow runs on pushes and pull requests using Windows and Ubuntu
 
 The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and synthetic demonstration load the same validated profile. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
 
+Journal profiles are immutable after validation, reject unknown fields, and require actual JSON booleans and integer limits. Policy evaluation revalidates the profile before authorizing ingestion. Validation does not establish that the profile or its declared permissions are organization-approved.
+
 ## Run
 
 ```powershell

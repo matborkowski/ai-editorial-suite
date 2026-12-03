@@ -31,6 +31,10 @@ def evaluate_policy(
     config: JournalConfig,
 ) -> PolicyDecision:
 
+    # Revalidate even existing model instances: model_copy(update=...) and
+    # model_construct() can bypass Pydantic's normal input validation.
+    config = JournalConfig.model_validate(config)
+
     violations = []
 
     # --- DATA CLASSIFICATION ---

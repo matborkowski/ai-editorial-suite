@@ -316,11 +316,10 @@ def test_duplicate_required_sections(
 
     del complete_manuscript.sections["methods"]
 
-    journal_config.required_sections = [
-        "methods",
-        "Materials and Methods",
-        "methods",
-    ]
+    journal_config = JournalConfig.model_validate({
+        **journal_config.model_dump(),
+        "required_sections": ["methods", "Materials and Methods", "methods"],
+    })
 
     assessment = check_completeness(
         complete_manuscript,
@@ -413,7 +412,9 @@ def test_abstract_finding_evidence(
     journal_config,
 ):
 
-    journal_config.min_abstract_words = 10
+    journal_config = JournalConfig.model_validate({
+        **journal_config.model_dump(), "min_abstract_words": 10,
+    })
 
     assessment = check_completeness(
         complete_manuscript,
