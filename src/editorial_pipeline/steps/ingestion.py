@@ -1,9 +1,12 @@
-﻿from src.editorial_pipeline.pipeline import PipelineStep, PipelineContext
-from src.ingestion.docx_parser import extract_manuscript
+"""Retired legacy step. Use ScreeningPipeline for authorized ingestion."""
+from src.editorial_pipeline.pipeline import PipelineStep
+
 
 class IngestionStep(PipelineStep):
     name = "ingestion"
 
-    def run(self, ctx: PipelineContext) -> PipelineContext:
-        ctx.data["manuscript"] = extract_manuscript(ctx.manuscript_path)
-        return ctx
+    def __init__(self, *args, **kwargs):
+        raise RuntimeError("Legacy ingestion is disabled")
+
+    def run(self, ctx):
+        raise RuntimeError("Legacy ingestion is disabled")
