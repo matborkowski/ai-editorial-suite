@@ -2,7 +2,10 @@
 import re
 from pathlib import Path
 from uuid import uuid4
-from zipfile import BadZipFile
+from io import BytesIO
+from os import fstat
+from stat import S_ISREG
+from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
 
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
@@ -22,6 +25,57 @@ from src.ingestion.block_classifier import (
 
 class DocumentParsingError(Exception):
     """Raised when a DOCX document cannot be parsed."""
+
+
+# Conservative demo limits, independent of caller-supplied journal settings.
+MAX_DOCX_FILE_BYTES = 25 * 1024 * 1024
+MAX_DOCX_TOTAL_UNCOMPRESSED_BYTES = 100 * 1024 * 1024
+MAX_DOCX_MEMBER_BYTES = 32 * 1024 * 1024
+MAX_DOCX_MEMBERS = 2048
+
+
+def _validated_docx_stream(path: Path) -> BytesIO:
+    """Check ZIP metadata before parsing, using one bounded file snapshot.
+
+    These limits constrain archive size, not the parser's total memory or CPU.
+    """
+    with path.open("rb") as source:
+        if not S_ISREG(fstat(source.fileno()).st_mode):
+            raise DocumentParsingError("DOCX input must be a regular file")
+        if fstat(source.fileno()).st_size > MAX_DOCX_FILE_BYTES:
+            raise DocumentParsingError("DOCX file size limit exceeded")
+        payload = source.read(MAX_DOCX_FILE_BYTES + 1)
+
+    if len(payload) > MAX_DOCX_FILE_BYTES:
+        raise DocumentParsingError("DOCX file size limit exceeded")
+
+    stream = BytesIO(payload)
+    with ZipFile(stream) as archive:
+        members = archive.infolist()
+        if len(members) > MAX_DOCX_MEMBERS:
+            raise DocumentParsingError("DOCX archive member count limit exceeded")
+
+        seen = set()
+        total_size = 0
+        for member in members:
+            if member.filename in seen:
+                raise DocumentParsingError("DOCX archive contains duplicate members")
+            seen.add(member.filename)
+
+            if member.flag_bits & 1:
+                raise DocumentParsingError("Encrypted DOCX archive members are unsupported")
+            if member.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
+                raise DocumentParsingError("Unsupported DOCX archive compression")
+
+            if member.file_size > MAX_DOCX_MEMBER_BYTES:
+                raise DocumentParsingError("DOCX archive member size limit exceeded")
+
+            total_size += member.file_size
+            if total_size > MAX_DOCX_TOTAL_UNCOMPRESSED_BYTES:
+                raise DocumentParsingError("DOCX archive total uncompressed size limit exceeded")
+
+    stream.seek(0)
+    return stream
 
 
 SECTION_ALIASES = {
@@ -113,7 +167,8 @@ def extract_manuscript(
 
     try:
 
-        doc = Document(path)
+        with _validated_docx_stream(path) as stream:
+            doc = Document(stream)
 
     except (BadZipFile, PackageNotFoundError) as exc:
 
