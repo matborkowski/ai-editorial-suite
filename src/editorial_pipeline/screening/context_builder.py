@@ -33,7 +33,6 @@ class AssessmentContext(BaseModel):
 
     assessment: str = Field(min_length=1)
     manuscript_id: str = Field(min_length=1)
-    title: str = ""
     blocks: tuple[TextBlock, ...] = ()
     extraction_warnings: tuple[str, ...] = ()
 
@@ -66,7 +65,6 @@ def build_methodology_context(
     return AssessmentContext(
         assessment="methodology",
         manuscript_id=manuscript.manuscript_id,
-        title=manuscript.title,
         blocks=selected,
         extraction_warnings=tuple(manuscript.extraction_warnings),
     )
