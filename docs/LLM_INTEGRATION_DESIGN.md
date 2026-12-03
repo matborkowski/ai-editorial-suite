@@ -207,8 +207,9 @@ The integration must include tests proving that:
 - malformed and unexpected response fields are rejected;
 - category mismatches are rejected;
 - unknown or unsupplied block IDs are rejected;
-- LLM findings do not require or reproduce manuscript quotations;\n- invalid or out-of-range source references are rejected or marked unverified;
-- missing-information findings remain visibly unverified by quotation matching;
+- LLM findings do not require or reproduce manuscript quotations;
+- invalid or out-of-range source references are rejected or marked unverified;
+- missing-information findings remain visibly unsupported by a specific source-location reference and require human review;
 - provider errors do not expose manuscript content in logs;
 - deterministic screening remains functional when no LLM provider is configured.
 
