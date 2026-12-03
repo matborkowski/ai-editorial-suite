@@ -10,7 +10,6 @@ from src.editorial_pipeline.screening.llm_models import (
 from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
     BlockType,
-    EvidenceStatus,
     Severity,
     TextBlock,
 )
@@ -38,7 +37,7 @@ def context():
     )
 
 
-def test_valid_response_is_converted_with_unverified_evidence(context):
+def test_valid_response_uses_offsets_not_manuscript_quotes(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         summary="The method description needs clarification.",
@@ -47,9 +46,11 @@ def test_valid_response_is_converted_with_unverified_evidence(context):
             "severity": Severity.MINOR,
             "title": "Instrument parameters missing",
             "description": "Operating conditions are not sufficiently described.",
-            "evidence": ({
+            "source_references": ({
                 "block_id": "B1",
-                "quote": "Samples were analysed using ICP-MS.",
+                "start_offset": 0,
+                "end_offset": 36,
+                "rationale": "This sentence describes the instrument but omits operating settings.",
             },),
             "recommended_action": "Report the relevant instrument settings.",
         },),
@@ -59,7 +60,11 @@ def test_valid_response_is_converted_with_unverified_evidence(context):
 
     assert assessment.category.value == "methodology"
     assert assessment.findings[0].finding_id == "LLM-METH-0001"
-    assert assessment.findings[0].evidence[0].status == EvidenceStatus.NOT_VERIFIED
+    reference = assessment.findings[0].source_references[0]
+    assert reference.block_id == "B1"
+    assert reference.start_offset == 0
+    assert reference.end_offset == 36
+    assert not assessment.findings[0].evidence
 
 
 def test_rejects_assessed_block_not_supplied(context):
@@ -67,12 +72,11 @@ def test_rejects_assessed_block_not_supplied(context):
         status=AssessmentStatus.NO_ISSUES_DETECTED,
         assessed_block_ids=("B999",),
     )
-
     with pytest.raises(ValueError, match="not supplied"):
         validate_response_against_context(response, context)
 
 
-def test_rejects_evidence_block_not_supplied(context):
+def test_rejects_source_reference_block_not_supplied(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         assessed_block_ids=("B1",),
@@ -80,33 +84,57 @@ def test_rejects_evidence_block_not_supplied(context):
             "severity": Severity.MAJOR,
             "title": "Unsupported source",
             "description": "Test finding.",
-            "evidence": ({"block_id": "B999", "quote": "invented"},),
+            "source_references": ({
+                "block_id": "B999",
+                "start_offset": 0,
+                "end_offset": 5,
+                "rationale": "Test.",
+            },),
             "recommended_action": "Review.",
         },),
     )
-
     with pytest.raises(ValueError, match="not supplied"):
         validate_response_against_context(response, context)
 
 
-def test_rejects_invented_or_modified_quote(context):
+def test_rejects_source_reference_outside_block(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         assessed_block_ids=("B1",),
         findings=({
             "severity": Severity.MINOR,
-            "title": "Quote mismatch",
+            "title": "Out of range",
             "description": "Test finding.",
-            "evidence": ({
+            "source_references": ({
                 "block_id": "B1",
-                "quote": "Samples were analysed using LC-MS.",
+                "start_offset": 0,
+                "end_offset": 999,
+                "rationale": "Test.",
             },),
             "recommended_action": "Review.",
         },),
     )
-
-    with pytest.raises(ValueError, match="exact substring"):
+    with pytest.raises(ValueError, match="exceeds"):
         validate_response_against_context(response, context)
+
+
+def test_rejects_invalid_offset_order():
+    with pytest.raises(ValidationError, match="end must exceed start"):
+        LLMAssessmentResponse(
+            status=AssessmentStatus.ISSUES_DETECTED,
+            findings=({
+                "severity": Severity.MINOR,
+                "title": "Invalid range",
+                "description": "Test.",
+                "source_references": ({
+                    "block_id": "B1",
+                    "start_offset": 10,
+                    "end_offset": 5,
+                    "rationale": "Test.",
+                },),
+                "recommended_action": "Review.",
+            },),
+        )
 
 
 def test_rejects_unexpected_model_fields():
@@ -125,7 +153,7 @@ def test_rejects_issues_status_without_findings():
 def test_rejects_findings_with_no_issues_status():
     with pytest.raises(ValidationError, match="incompatible"):
         LLMAssessmentResponse(
-            status="no_issues_detected",
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
             findings=({
                 "severity": Severity.MINOR,
                 "title": "Finding",
@@ -140,8 +168,6 @@ def test_missing_information_status_can_have_no_findings():
         status=AssessmentStatus.INSUFFICIENT_INFORMATION,
         limitations=("The extracted methods section is incomplete.",),
     )
-
     assessment = to_category_assessment(response, context)
-
     assert assessment.status == AssessmentStatus.INSUFFICIENT_INFORMATION
     assert assessment.findings == []
