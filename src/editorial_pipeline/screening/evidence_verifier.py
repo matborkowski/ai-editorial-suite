@@ -1,4 +1,4 @@
-"""Independent, literal source verification for extracted manuscript evidence."""
+"""Independent verification of source quotations and non-quoting source pointers."""
 from src.editorial_pipeline.screening_models import (
     Evidence, EvidenceStatus, ManuscriptData, ScreeningReport,
 )
@@ -33,16 +33,29 @@ class EvidenceVerifier:
             raise ValueError("Report and manuscript identifiers do not match")
 
         result = report.model_copy(deep=True)
+        invalid_source_references = 0
         for assessment in result.assessments:
             for finding in assessment.findings:
                 finding.evidence = [
                     self.verify_evidence(item) for item in finding.evidence
                 ]
+                for reference in finding.source_references:
+                    source = self.blocks.get(reference.block_id)
+                    if (
+                        source is None
+                        or reference.end_offset > len(source)
+                        or reference.end_offset <= reference.start_offset
+                    ):
+                        invalid_source_references += 1
 
         limitations = [
-            "Evidence verification checks literal quote presence in the referenced extracted block, not scientific interpretation.",
-            "Findings without evidence remain unverified by source matching and require human review.",
+            "Source references identify locations in extracted text; they do not reproduce manuscript wording or establish scientific correctness.",
+            "Findings and source references require human review.",
         ]
+        if invalid_source_references:
+            limitations.append(
+                "One or more source references point outside a valid extracted text range."
+            )
         if any(
             item.status == EvidenceStatus.NOT_FOUND
             for assessment in result.assessments
@@ -50,7 +63,7 @@ class EvidenceVerifier:
             for item in finding.evidence
         ):
             limitations.append(
-                "One or more evidence quotes could not be verified; review flagged findings before relying on them."
+                "One or more legacy evidence quotations could not be verified; review flagged findings before relying on them."
             )
         result.limitations = list(dict.fromkeys(result.limitations + limitations))
         return result
