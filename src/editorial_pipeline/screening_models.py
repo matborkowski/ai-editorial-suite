@@ -61,6 +61,21 @@ class Evidence(BaseModel):
     status: EvidenceStatus = EvidenceStatus.NOT_VERIFIED
 
 
+class SourceReference(BaseModel):
+    """Pointer to a source location without reproducing manuscript text."""
+
+    block_id: str = Field(min_length=1)
+    start_offset: int = Field(ge=0)
+    end_offset: int = Field(gt=0)
+    rationale: str = Field(min_length=1)
+
+    @model_validator(mode="after")
+    def validate_span(self):
+        if self.end_offset <= self.start_offset:
+            raise ValueError("Source reference end must exceed start")
+        return self
+
+
 class Finding(BaseModel):
     finding_id: str = Field(min_length=1)
     category: AssessmentCategory
@@ -68,6 +83,7 @@ class Finding(BaseModel):
     title: str = Field(min_length=1)
     description: str = Field(min_length=1)
     evidence: list[Evidence] = Field(default_factory=list)
+    source_references: list[SourceReference] = Field(default_factory=list)
     recommended_action: str = Field(min_length=1)
 
 
