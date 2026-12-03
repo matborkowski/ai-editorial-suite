@@ -79,8 +79,8 @@ def collect_section_evidence(
     return [
         Evidence(
             block_id=block.block_id,
-            quote=block.text,
-            status=EvidenceStatus.VERIFIED,
+            quote=block.text[:240],
+            status=EvidenceStatus.NOT_VERIFIED,
         )
         for block in manuscript.text_blocks
         if block.section == section

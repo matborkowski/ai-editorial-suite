@@ -1,4 +1,6 @@
 
+from hashlib import sha256
+import json
 from uuid import uuid4
 
 from src.editorial_pipeline.screening_models import (
@@ -8,6 +10,7 @@ from src.editorial_pipeline.screening_models import (
     JournalConfig,
     ManuscriptData,
     ScreeningReport,
+    ReportProvenance,
 )
 
 from src.editorial_pipeline.screening.completeness import (
@@ -102,6 +105,17 @@ def merge_assessments(
     )
 
 
+DETERMINISTIC_ENGINE_VERSION = "0.2.1"
+
+
+def journal_config_digest(config: JournalConfig) -> str:
+    canonical = json.dumps(
+        config.model_dump(mode="json"), sort_keys=True,
+        separators=(",", ":"), ensure_ascii=False,
+    )
+    return sha256(canonical.encode("utf-8")).hexdigest()
+
+
 class DeterministicScreeningEngine:
 
     """
@@ -194,6 +208,10 @@ class DeterministicScreeningEngine:
             manuscript_id=manuscript.manuscript_id,
             manuscript_title=manuscript.title,
             journal_name=config.journal_name,
+            provenance=ReportProvenance(
+                engine_version=DETERMINISTIC_ENGINE_VERSION,
+                journal_config_sha256=journal_config_digest(config),
+            ),
             assessments=assessments,
             summary=(
                 f"Deterministic screening generated "

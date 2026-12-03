@@ -154,11 +154,20 @@ class CategoryAssessment(BaseModel):
         return self
 
 
+class ReportProvenance(BaseModel):
+    """Versioned deterministic rules and a canonical journal-profile digest."""
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    engine_version: str = Field(min_length=1)
+    journal_config_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
 class ScreeningReport(BaseModel):
     report_id: str = Field(min_length=1)
     manuscript_id: str = Field(min_length=1)
     manuscript_title: str = ""
     journal_name: str = ""
+    provenance: ReportProvenance | None = None
     assessments: list[CategoryAssessment] = Field(default_factory=list)
     summary: str = ""
     limitations: list[str] = Field(default_factory=list)

@@ -6,13 +6,13 @@ from src.editorial_pipeline.screening_models import BlockType
 
 TABLE_CAPTION_PATTERN = re.compile(
     r"^\s*Table\s+(?P<number>[1-9]\d*)"
-    r"\s*[.:\-–—]\s+\S",
+    r"(?:\s*\.\s+|\s*[:\-–—]\s*)\S",
     flags=re.IGNORECASE,
 )
 
 FIGURE_CAPTION_PATTERN = re.compile(
-    r"^\s*(?:Figure|Fig\.?)\s+(?P<number>[1-9]\d*)"
-    r"\s*[.:\-–—]\s+\S",
+    r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))(?P<number>[1-9]\d*)"
+    r"(?:\s*\.\s+|\s*[:\-–—]\s*)\S",
     flags=re.IGNORECASE,
 )
 
@@ -22,7 +22,7 @@ TABLE_LABEL_PATTERN = re.compile(
 )
 
 FIGURE_LABEL_PATTERN = re.compile(
-    r"^\s*(?:Figure|Fig\.?)\s+[1-9]\d*\b",
+    r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))[1-9]\d*\b",
     flags=re.IGNORECASE,
 )
 

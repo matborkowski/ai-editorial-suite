@@ -42,7 +42,7 @@ python -m examples.demo_deterministic
 python main_editorial.py --path samples/synthetic.docx --classification synthetic
 ```
 
-The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI prints aggregate statuses only and does not persist reports. No API credentials are required.
+The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI uses an allowlisted aggregate summary (`to_summary()`), not the internal report, and does not persist reports. Extracted manuscript data is excluded from default ingestion-result serialization, but internal reports may still contain sensitive text. Deterministic reports identify the rules version and canonical journal-profile SHA-256 digest. No API credentials are required.
 
 The demonstration generates its own synthetic document. The second command assumes a synthetic file already exists at the indicated path.
 
@@ -51,6 +51,8 @@ The demonstration generates its own synthetic document. The second command assum
 DOCX ingestion checks a bounded file snapshot before parsing: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member and 2,048 archive members. Duplicate names, encrypted members and compression other than stored/deflate are rejected. These archive checks are not a full sandbox or a guarantee of bounded parser memory/CPU.
 
 Section recognition uses known English headings and Word outline levels, including inherited heading styles. Unknown main sections and their descendants remain unassigned (with an extraction warning) until a recognized heading at the appropriate level is encountered. Recognized scientific subsections remain in their parent; recognized administrative subsections are excluded from methodology context. Unknown headings without structural metadata can still be missed. Classification remains heuristic, not a confidentiality guarantee.
+
+Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
 Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than reproducing manuscript quotations. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, benchmark evaluation and user interface remain to be implemented.
 

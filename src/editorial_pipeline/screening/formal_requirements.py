@@ -65,8 +65,8 @@ def check_formal_requirements(
                 evidence.append(
                     Evidence(
                         block_id=block.block_id,
-                        quote=block.text,
-                        status=EvidenceStatus.VERIFIED,
+                        quote=block.text[:240],
+                        status=EvidenceStatus.NOT_VERIFIED,
                     )
                 )
 

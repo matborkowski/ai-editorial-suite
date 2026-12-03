@@ -42,7 +42,8 @@ class PipelineResult(BaseModel):
 
     policy_decision: PolicyDecision | None = None
 
-    manuscript: ManuscriptData | None = None
+    # Keep extracted manuscript available to internal processing only.
+    manuscript: ManuscriptData | None = Field(default=None, exclude=True, repr=False)
 
     errors: list[str] = Field(default_factory=list)
 

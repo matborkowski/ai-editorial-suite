@@ -1,6 +1,5 @@
 """Supported CLI: deterministic screening only, no external transfer."""
 import argparse
-import json
 
 from src.editorial_pipeline.privacy_models import (
     DataClassification, ProcessingMode, ProcessingRequest,
@@ -32,12 +31,7 @@ def main(argv=None):
         print("Screening " + result.status.value + ".")
         return 2 if result.status == PipelineStatus.DENIED else 1
     # Do not print or persist manuscript content by default.
-    print(json.dumps({
-        "status": result.status.value,
-        "total_findings": result.report.total_findings,
-        "human_verification_required": result.report.human_verification_required,
-        "assessment_statuses": {a.category.value: a.status.value for a in result.report.assessments},
-    }, indent=2))
+    print(result.to_summary().model_dump_json(indent=2))
     return 0
 
 

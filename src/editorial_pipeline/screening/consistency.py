@@ -23,7 +23,7 @@ CAPTION_PATTERNS = {
         re.IGNORECASE,
     ),
     "figure": re.compile(
-        r"^\s*(?:Figure|Fig\.?)\s+([1-9]\d*)\b",
+        r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))([1-9]\d*)\b",
         re.IGNORECASE,
     ),
 }
@@ -31,7 +31,7 @@ CAPTION_PATTERNS = {
 
 NUMBER_SEQUENCE = (
     r"[1-9]\d*"
-    r"(?:\s*(?:,?\s+and\s+|,\s*|[-–—]\s*)"
+    r"(?:\s*(?:,?\s+and\s+|,?\s*&\s*|,\s*|[-–—]\s*)"
     r"[1-9]\d*)*"
     r"(?![\w]|\.\d)"
 )
@@ -43,7 +43,7 @@ REFERENCE_PATTERNS = {
         re.IGNORECASE,
     ),
     "figure": re.compile(
-        rf"\b(?:Figures?|Figs?\.?)\s+({NUMBER_SEQUENCE})",
+        rf"\b(?:Figures?\s+|Figs?(?:\.\s*|\s+))({NUMBER_SEQUENCE})",
         re.IGNORECASE,
     ),
 }
@@ -65,7 +65,7 @@ def extract_reference_numbers(
     numbers = set()
 
     parts = re.split(
-        r"\s*(?:,|\band\b)\s*",
+        r"\s*(?:,|\band\b|&)\s*",
         sequence,
         flags=re.IGNORECASE,
     )
@@ -84,6 +84,8 @@ def extract_reference_numbers(
 
         if range_match:
 
+            if any(len(part) > 4 for part in range_match.groups()):
+                continue
             start = int(range_match.group(1))
             end = int(range_match.group(2))
 
@@ -93,7 +95,7 @@ def extract_reference_numbers(
                     range(start, end + 1)
                 )
 
-        elif part.isdigit():
+        elif part.isascii() and part.isdigit() and len(part) <= 4:
 
             number = int(part)
 
@@ -116,7 +118,7 @@ def make_evidence(
         Evidence(
             block_id=block.block_id,
             quote=block.text,
-            status=EvidenceStatus.VERIFIED,
+            status=EvidenceStatus.NOT_VERIFIED,
         )
         for block in unique_blocks.values()
     ]
@@ -192,7 +194,8 @@ def check_consistency(
 
             if match:
 
-                number = int(match.group(1))
+                number_text = match.group(1)
+                number = int(number_text) if len(number_text) <= 4 else MAX_REFERENCE_NUMBER + 1
 
                 if number <= MAX_REFERENCE_NUMBER:
 
