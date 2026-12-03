@@ -112,14 +112,14 @@ def test_rejects_invented_or_modified_quote(context):
 def test_rejects_unexpected_model_fields():
     with pytest.raises(ValidationError):
         LLMAssessmentResponse(
-            status="no_issues_detected",
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
             confidence=0.99,
         )
 
 
 def test_rejects_issues_status_without_findings():
     with pytest.raises(ValidationError, match="requires findings"):
-        LLMAssessmentResponse(status="issues_detected")
+        LLMAssessmentResponse(status=AssessmentStatus.ISSUES_DETECTED)
 
 
 def test_rejects_findings_with_no_issues_status():
@@ -127,7 +127,7 @@ def test_rejects_findings_with_no_issues_status():
         LLMAssessmentResponse(
             status="no_issues_detected",
             findings=({
-                "severity": "minor",
+                "severity": Severity.MINOR,
                 "title": "Finding",
                 "description": "Description",
                 "recommended_action": "Action",
@@ -137,7 +137,7 @@ def test_rejects_findings_with_no_issues_status():
 
 def test_missing_information_status_can_have_no_findings():
     response = LLMAssessmentResponse(
-        status="insufficient_information",
+        status=AssessmentStatus.INSUFFICIENT_INFORMATION,
         limitations=("The extracted methods section is incomplete.",),
     )
 
