@@ -1,181 +1,97 @@
-﻿# AI Editorial Suite
-## Privacy and Security Policy
+# AI Editorial Suite — Privacy and Security Policy
 
-Version: 0.1.0
-Date: 2026-11-29
-Status: Policy engine implemented; enforcement integration pending
+**Version:** 0.2.0  
+**Date:** 2026-12-03  
+**Status:** Implemented deterministic demo controls; confidential deployment not approved.
 
-## 1. Purpose
+## 1. Purpose and scope
 
-AI Editorial Suite processes scientific manuscripts
-that may contain confidential and unpublished
-research information.
+This repository is an experimental, human-in-the-loop editorial screening toolkit. This document describes implemented technical controls and future security requirements, not a legal privacy notice, certification or organizational approval.
 
-The system is designed to minimize unauthorized
-processing and external disclosure of manuscript data.
+The supported CLI is demo-only: synthetic documents and appropriately authorized public documents. Do not process real confidential manuscripts, including unpublished submissions, through the current implementation or upload them to development services.
 
-## 2. Security principles
+## 2. Principles
 
-- Deny by default
-- Explicit authorization
-- Data minimization
-- Separation of data and policy
-- Controlled external transfer
-- Human oversight
-- Defense in depth
+Default deny; explicit authorization; data minimization; separation of policy and source data; controlled transfer; human oversight; defense in depth.
 
-## 3. Data classification
+## 3. Classification and modes
 
-### SYNTHETIC
+- SYNTHETIC: artificial test and demonstration material.
+- PUBLIC: publicly accessible material with appropriate permission for the intended processing. Public availability alone does not establish permission.
+- CONFIDENTIAL: unpublished or otherwise restricted material.
+- UNKNOWN: classification is not established; deny processing.
 
-Artificially generated documents intended for
-development, demonstrations and testing.
+The policy evaluator models DEMO (no external AI transfer), LOCAL (future local AI) and API (future external AI) modes. The latter two are policy scenarios, not supported AI integrations.
 
-### PUBLIC
+## 4. Authorization matrix
 
-Publicly accessible documents whose intended
-processing requires appropriate authorization.
+The table describes the implemented policy decision logic, **not approval to use real documents or transfer data**.
 
-### CONFIDENTIAL
-
-Unpublished or otherwise restricted manuscripts.
-
-### UNKNOWN
-
-Documents with an undetermined confidentiality
-status. Processing is denied.
-
-## 4. Processing modes
-
-### DEMO
-
-Synthetic and appropriately authorized public data.
-External transfer is prohibited.
-
-### LOCAL
-
-Local processing only.
-
-Requires appropriate processing authorization
-and permission for local AI use.
-
-### API
-
-Processing involving an external AI provider.
-
-Requires appropriate processing authorization,
-journal permission and approved provider
-data-processing conditions.
-
-## 5. Authorization matrix
-
-| Classification | Demo | Local | API |
+| Classification | DEMO | LOCAL | API |
 | --- | --- | --- | --- |
-| Synthetic | Allowed | Conditional | Conditional |
-| Public | Conditional | Conditional | Conditional |
-| Confidential | Denied | Conditional | Conditional |
+| Synthetic | Allowed | Local permission | External permission + provider approval |
+| Public | Processing authorization | Processing authorization + local permission | Processing authorization + external permission + provider approval |
+| Confidential | Denied | Processing authorization + local permission | Processing authorization + external permission + provider approval |
 | Unknown | Denied | Denied | Denied |
 
-Conditional authorization depends on the
-applicable processing permissions.
+Defaults: UNKNOWN, DEMO, all authorization and AI permission flags false. External transfer is denied unless an API-mode decision satisfies all relevant policy conditions.
 
-## 6. Default settings
+The API and local policy decisions do not create an AI connection. Programmatic pipeline calls can accept conditionally authorized requests in these modes and perform deterministic ingestion. The CLI exposes DEMO only. No real confidential processing is approved even if a caller can construct an allowed decision.
 
-- Data classification: UNKNOWN
-- Processing mode: DEMO
-- Processing authorization: False
-- Provider approval: False
-- Local AI permission: False
-- External AI permission: False
-- External transfer permission: False
+## 5. Implemented controls
 
-## 7. Implemented controls
+- `ProcessingRequest` rejects unexpected fields and coerced authorization booleans; requests and policy decisions are frozen models.
+- `JournalConfig` rejects unknown fields, enforces strict boolean flags and integer limits, uses immutable collections and is revalidated at policy evaluation.
+- `SecurePipeline` evaluates authorization before reading the DOCX. Denied or failed authorization does not invoke ingestion.
+- `ScreeningPipeline` requires authorized ingestion before deterministic screening and runs independent evidence verification.
+- Legacy runner, ingestion, review, language correction, reviewer recommendation and persistence steps are disabled. Retired standalone modules are not security-enforced public entry points.
+- DOCX preflight uses one bounded snapshot: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member, 2,048 members. Duplicate member names, encrypted members and unsupported compression are rejected.
+- Unknown or ambiguous structural sections are left unassigned; methodology context selection includes only explicitly allowed sections and excludes unknown blocks.
+- The provider-neutral schema rejects unexpected response fields and validates source IDs and offsets against the supplied context. The fake provider makes no network requests.
 
-- Explicit data classification
-- Processing mode validation
-- Deterministic policy evaluation
-- Default-deny authorization logic
-- Strict authorization input validation
-- Immutable processing requests
-- Immutable policy decisions
-- Structured policy violation reporting
-- Authorization enforcement function
+These are application-level controls; they do not sandbox Python, authenticate users, prevent direct calls to low-level utilities or establish complete resource isolation. Frozen models and validated declarations do not establish trusted authorization.
 
-## 8. Required integration controls
+## 6. Data flow and handling
 
-The following controls must be implemented
-before confidential manuscript processing:
+Supported flow: request and journal profile → policy decision → bounded DOCX ingestion → internal manuscript model → deterministic screening → evidence verification → internal report → allowlisted aggregate CLI summary.
 
-- Mandatory authorization before ingestion
-- Authorization before every external transfer
-- Separation of trusted configuration from
-  untrusted manuscript content
-- Safe logging and error reporting
-- Controlled report persistence
-- Prevention of unauthorized network requests
-- Provider-specific authorization checks
+Source content is retained in process memory in extracted blocks, sections, full text and other manuscript fields. Internal deterministic reports can contain the manuscript title and source quotations. Metadata evidence is limited to 240 characters per excerpt; structural consistency evidence retains entire source paragraphs. This is intentional for human traceability and is not an export-safe representation.
 
-## 9. Logging requirements
+The ingestion result excludes its manuscript field from default serialization and repr. This does not redact internal reports, arbitrary debugging output or direct access to the manuscript object. Use `to_summary()` for aggregate presentation only; it exposes status, finding count, mandatory human-verification flag and category statuses. Do not serialize or publish the complete internal result.
 
-Application logs must not contain manuscript
-content, author information, unpublished results,
-or confidential document titles by default.
+The supported CLI does not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last context in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
 
-Security-related events should record only
-the minimum information needed for auditing.
+The synthetic demo generates its own test document and may display synthetic findings and evidence; it is not a safe template for displaying confidential reports.
 
-## 10. Threat model
+## 7. Logging and development services
 
-Relevant risks include:
+Supported pipeline logs use run identifiers and sanitized error messages rather than source text, titles, paths or raw exceptions. Do not enable uncontrolled debug logging, dump internal objects or send raw failures to telemetry services.
 
-- Unauthorized external transfer
-- Accidental disclosure through logs
-- Accidental version control commits
-- Incorrect data classification
-- Unauthorized configuration changes
-- Prompt injection
-- Uncontrolled report storage
-- Provider-side data retention
+Use synthetic fixtures in GitHub, CI, issue trackers, chat tools and development artifacts. Never commit real manuscripts, private reviewer records, generated reports or credentials. Ignore rules are convenience controls, not comprehensive data-loss prevention. CI installs dependencies and queries vulnerability services; these network operations do not require manuscript content.
 
-These risks require additional controls beyond
-the policy evaluation engine.
+## 8. Required controls before any confidential deployment
 
-## 11. Testing
+- Organization-approved processing purpose, verified permissions, access control and trusted configuration; caller-provided flags are not proof.
+- Provider-specific registry, explicit provider/model identification, contract and retention review, and authorization immediately before every actual transfer.
+- Network isolation and egress controls, credential management, resource/time limits and parser isolation appropriate to the deployment.
+- Prompt injection defenses, output validation and safeguards against source reproduction in free-text LLM fields.
+- Controlled report display/export, secure persistence, retention and deletion, audit records and incident response.
+- Independent security and privacy assessment, scientific benchmarking, human oversight and documented institutional approval.
 
-The policy engine has been evaluated using:
+No real provider adapter, prompt execution, transfer-boundary check, controlled export or scientific LLM assessment is implemented.
 
-- 192 combinations of authorization parameters
-- 21 additional privacy-related unit tests
+## 9. Threats and residual risks
 
-All 213 privacy-related tests passed.
+Misclassification, untrusted configuration, accidental commits, logs and internal report disclosure, malicious archives or XML/table structures, incorrect section detection, prompt injection, model output leakage, provider retention and unauthorized access remain relevant. The source-location verifier confirms that an extracted range exists, not whether scientific reasoning is correct.
 
-The combined regression suite contains
-281 passing test cases.
+Local execution alone does not guarantee confidentiality. Dependency auditing reports known vulnerabilities for a particular resolved environment, not all vulnerabilities or complete supply-chain security.
 
-Tests validate the implemented policy logic,
-not the security of the complete application.
+## 10. Verification baseline
 
-## 12. Limitations
+At commit [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b553e339658bb5217ac49d395deb0a8918e4a6c8), [PR CI run 47169981202](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202) passed all six jobs on 2026-12-03: 608 regression tests, Ruff lint and formatting, 97.46% combined statement/branch coverage in the scoped quality job (95% threshold), and no known vulnerabilities reported by pip-audit for the resolved MVP dependencies on Linux/Python 3.11. The policy matrix covers 192 combinations; further tests cover authorization enforcement, configuration validation, extraction limits and sanitized errors.
 
-The policy engine does not independently verify
-the authenticity of declared permissions.
+These tests evaluate implemented behavior, not organizational permissions, legal compliance, production isolation, or scientific assessment accuracy.
 
-It does not establish legal compliance,
-provider compliance, infrastructure security,
-or effective network isolation.
+## 11. Responsibility
 
-Local processing alone does not guarantee
-confidentiality.
-
-The current implementation must not be treated
-as authorization to process real confidential
-manuscripts.
-
-## 13. Human responsibility
-
-The responsible editorial organization must
-verify applicable permissions, journal policies,
-contractual obligations and provider conditions.
-
-AI Editorial Suite does not replace institutional
-information security or data protection procedures.
+The responsible editorial organization must verify permissions, journal policies, contractual and data protection obligations, provider conditions and infrastructure security before any deployment involving real restricted information. AI Editorial Suite does not replace these procedures.

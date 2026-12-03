@@ -1,9 +1,9 @@
-﻿# AI Editorial Suite
+# AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.2.1
-Status: Draft
-Date: 2026-12-02
+Version: 0.2.2
+Status: Target MVP specification with implemented baseline
+Date: 2026-12-03
 
 ## 1. Project objective
 
@@ -20,7 +20,7 @@ and does not replace expert peer review.
 
 ## 2. MVP scope
 
-### Included
+### Target MVP scope (not all implemented)
 
 - DOCX manuscript ingestion
 - Manuscript structure recognition
@@ -46,6 +46,16 @@ and does not replace expert peer review.
 
 The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Science, using a single shared JSON profile at `src/editorial_pipeline/config/journal_config.json`. Its requirements are illustrative. The screening engine remains journal-independent; multi-journal selection is deferred.
 
+### Current implemented baseline
+
+- Authorization-controlled DOCX ingestion with resource preflight, section hierarchy and extraction warnings.
+- Configurable immutable journal profile; deterministic completeness, formal requirements and figure/table consistency checks.
+- Independent evidence verification, internal structured reports, rules version and canonical journal-config SHA-256 digest.
+- Aggregate CLI output; no controlled report export or persistence.
+- Provider-neutral methodology context selection, strict response schemas, source-location validation and an offline fake provider (not integrated into screening).
+
+Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, benchmarking, controlled persistence and the user interface remain future work.
+
 ## 3. Assessment categories
 
 - Scope compliance
@@ -68,8 +78,7 @@ the manuscript type and journal policy.
 7. Controlled report persistence
 8. Human editorial verification
 
-The system uses a hybrid approach combining
-deterministic rules and language models.
+The target architecture combines deterministic rules and language models. Currently only deterministic screening is connected to the authorized pipeline. The CLI returns an aggregate summary; persistence and the hybrid integration remain outstanding.
 
 ## 5. Core data models
 
@@ -79,6 +88,9 @@ deterministic rules and language models.
 - Finding
 - Evidence
 - ScreeningReport
+- ReportProvenance
+- ScreeningSummary
+- SourceReference (for future LLM findings)
 
 ## 6. Finding severity
 
@@ -121,11 +133,13 @@ from positively identified contradictions.
 
 - Demo mode is the default operating mode.
 - External API access is disabled by default.
-- Confidential documents require explicit authorization.
+- Real confidential documents are out of scope for the current implementation, regardless of caller-supplied authorization flags.
 - Local processing must respect journal policy.
 - Manuscript content must not be logged by default.
 - Manuscript content is treated as untrusted input.
 - API credentials must not be stored in source code.
+- The current ingestion limits are 25 MiB input, 100 MiB declared uncompressed archive, 32 MiB per member and 2,048 archive members. These are not a full parser sandbox.
+- Internal reports contain source text; only the aggregate summary is intended for default CLI presentation.
 - Confidential documents and generated reports
   must not be committed to version control.
 - Reports require controlled storage and retention.
@@ -135,14 +149,14 @@ from positively identified contradictions.
 ### Demo mode
 
 Synthetic or appropriately licensed public documents.
-No external API calls by default.
+No external AI calls. This is the only supported CLI mode.
 
-### Local mode
+### Local mode (policy scenario; AI integration pending)
 
 Local document processing and local language models.
 Subject to institutional and journal authorization.
 
-### API mode
+### API mode (policy scenario; provider integration pending)
 
 External language model processing.
 Requires explicit authorization and appropriate
@@ -175,7 +189,9 @@ with independently annotated reference findings.
 - Scientific evaluation must be reproducible.
 - Privacy controls must be explicitly tested.
 
-## 13. Definition of done
+CI runs the regression suite and synthetic demo on Windows and Ubuntu, Python 3.11 and 3.14; Ruff lint/format and combined statement/branch coverage (minimum 95%) are blocking checks. pip-audit checks resolved MVP dependencies on Linux/Python 3.11. Verified baseline: 608 tests, 97.46% scoped coverage, six successful jobs at [b553e33](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202). No real provider credentials are required.
+
+## 13. Definition of done (target, not yet satisfied)
 
 The MVP is complete when:
 
@@ -202,7 +218,7 @@ Verification that a source excerpt exists does not
 establish that the associated scientific claim
 is correct.
 
-All generated findings require human verification.
+All generated findings require human verification. Test coverage does not measure scientific accuracy. The deterministic baseline can be merged independently of the remaining target MVP criteria. See [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).
 
 
 ## 15. Document format strategy

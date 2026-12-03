@@ -10,7 +10,7 @@ Experimental Python toolkit for human-in-the-loop pre-desk review of scientific 
 - Independent verification of legacy deterministic text evidence and non-quoting source-location references.
 - Structured findings; scope, methodology and statistics are not assessed by the deterministic engine.
 
-A provider-neutral foundation for future LLM methodology assessment is under development (context selection, strict response models, source-location validation and an offline fake provider). No real LLM provider is connected and no external model calls are made. Legacy language correction is disabled. Reviewer matching is deferred. No automated publication decisions.
+A provider-neutral foundation for future LLM methodology assessment is under development (context selection, strict response models, source-location validation and an offline fake provider). No real LLM provider is connected and no external model calls are made. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
 
 ## Installation and tests
 
@@ -27,7 +27,7 @@ The existing requirements.txt also lists legacy optional dependencies; they are 
 
 ## Continuous integration
 
-The MVP tests workflow runs on pushes and pull requests using Windows and Ubuntu with Python 3.11 and 3.14. Each job installs only `requirements-mvp.txt`, runs the regression suite and executes the synthetic demonstration. No API credentials are required. Dependency installation requires network access; the tests and demonstration do not call external model APIs.
+The MVP tests workflow runs on pushes and pull requests using Windows and Ubuntu with Python 3.11 and 3.14. Each matrix test job installs only `requirements-mvp.txt`, runs the regression suite and executes the synthetic demonstration. Separate quality and dependency-audit jobs enforce the additional checks below. No API credentials are required. Dependency installation requires network access; the tests and demonstration do not call external model APIs.
 
 ### Development quality checks
 
@@ -40,7 +40,7 @@ python -m ruff format --check src tests examples main_editorial.py
 python -m pytest -q --cov --cov-report=term-missing
 ```
 
-Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on Ruff lint (E4, E7, E9, F and I) and formatting differences. The initial formatting migration passed all 608 tests with 97.46% combined statement/branch coverage. The retired standalone reviewer store, old models and old DOCX parser are outside the lint and coverage scope. Disabled pipeline steps remain in scope. Coverage includes branch coverage for supported source, CLI and example code, with a 95% minimum combined statement/branch coverage threshold (initial measured baseline: 97.5% on Linux/Python 3.11). Ruff is pinned to the baseline version for consistent formatting.
+Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on Ruff lint (E4, E7, E9, F and I) and formatting differences. The [verified baseline at b553e33](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202) passed all six CI jobs: 608 tests, 50 files formatted, 97.46% combined statement/branch coverage, and no known vulnerabilities reported by the scoped dependency audit. The retired standalone reviewer store, old models and old DOCX parser are outside the lint and coverage scope. Disabled pipeline steps remain in scope. Coverage includes branch coverage for supported source, CLI and example code, with a 95% minimum combined statement/branch coverage threshold (initial measured baseline: 97.5% on Linux/Python 3.11). Ruff is pinned to the baseline version for consistent formatting.
 
 A separate CI job uses pip-audit to check the resolved MVP dependency set for known vulnerabilities. It requires network access and fails on audit errors or known vulnerabilities. This audit resolves the requirements on Linux/Python 3.11; it is not a lockfile, a cross-platform audit or a complete security assessment. No manuscript data is used for these checks.
 
@@ -57,7 +57,7 @@ python -m examples.demo_deterministic
 python main_editorial.py --path samples/synthetic.docx --classification synthetic
 ```
 
-The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI uses an allowlisted aggregate summary (`to_summary()`), not the internal report, and does not persist reports. Extracted manuscript data is excluded from default ingestion-result serialization, but internal reports may still contain sensitive text. Deterministic reports identify the rules version and canonical journal-profile SHA-256 digest. No API credentials are required.
+The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI uses an allowlisted aggregate summary (`to_summary()`), not the internal report, and does not persist reports. Extracted manuscript data is excluded from default ingestion-result serialization, but internal reports may still contain sensitive text. Do not serialize the entire pipeline result for a UI or export; the aggregate summary is the intended default presentation boundary. Deterministic reports identify the rules version and canonical journal-profile SHA-256 digest. No API credentials are required.
 
 The demonstration generates its own synthetic document. The second command assumes a synthetic file already exists at the indicated path.
 
@@ -69,7 +69,7 @@ Section recognition uses known English headings and Word outline levels, includi
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
-Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than reproducing manuscript quotations. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, benchmark evaluation and user interface remain to be implemented.
+Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, benchmark evaluation and user interface remain to be implemented.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 

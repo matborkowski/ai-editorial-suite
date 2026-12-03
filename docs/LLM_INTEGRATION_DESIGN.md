@@ -1,10 +1,10 @@
 # AI Editorial Suite — LLM Integration Design
 
-**Version:** 0.1.0  
-**Status:** Design proposal  
+**Version:** 0.1.1  
+**Status:** Provider-neutral foundations implemented; integration pending  
 **Date:** 2026-12-03  
 **Target branch:** `feature/mvp-security-and-evidence`  
-**Baseline commit:** `fb5358678fc99b06e8274e5c23beff2044646f6d`
+**Verified baseline:** `b553e339658bb5217ac49d395deb0a8918e4a6c8`
 
 ## 1. Purpose
 
@@ -24,6 +24,8 @@ The current branch provides:
 - `ScreeningPipeline`: runs deterministic screening and then verifies evidence.
 - `EvidenceVerifier`: verifies legacy deterministic quotations and non-quoting source-location references.
 - `ManuscriptData` and `TextBlock`: preserve extracted text, section information and stable block identifiers.
+
+The standalone methodology foundation additionally includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are tested offline but not invoked by `ScreeningPipeline`. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
 
 The current pipeline performs no external AI calls. The demo journal profile disables both local and external AI.
 
@@ -84,7 +86,7 @@ The final evidence-verification step must occur after all assessment engines hav
 
 ## 5. Data minimization for Methodology Assessment
 
-The initial context builder should include only information needed to evaluate whether the described methods are appropriate, sufficiently detailed and connected to the research objectives and reported results.
+The implemented context builder selects section-assigned blocks as described below; a future integrated engine must additionally establish suitable context size and sensitivity limits. It should include only information needed to evaluate whether the described methods are appropriate, sufficiently detailed and connected to the research objectives and reported results.
 
 ### Include
 
@@ -126,7 +128,7 @@ Responsibilities must remain separated:
 
 The provider adapter must not decide whether it is authorized to receive a manuscript.
 
-The first implementation should use a deterministic fake/mock provider for tests and demonstrations. A real provider adapter should be a separate, optional integration and must not become a dependency of the deterministic MVP.
+A deterministic fake provider is implemented for standalone offline tests. It retains its most recent context for assertions; it is not a production provider or scientific assessment engine. A real provider adapter should be a separate, optional integration and must not become a dependency of the deterministic MVP.
 
 ## 7. Structured assessment response
 
@@ -134,7 +136,7 @@ The first LLM module should return one methodology assessment, not an unrestrict
 
 The logical response fields are:
 
-- `category`: fixed to `methodology` by the application.
+- Category is fixed to `methodology` during application conversion; the current provider response schema deliberately has no category field and rejects unexpected fields.
 - `status`: one of the existing assessment statuses.
 - `summary`: concise description of the assessment.
 - `assessed_block_ids`: identifiers of the source blocks actually supplied and assessed.
@@ -146,14 +148,14 @@ Each finding should contain:
 - `severity`: existing severity enum.
 - `title`.
 - `description`.
-- `source_references`: source block identifier, start/end character offsets and a short rationale written in the model's own words. LLM findings do not reproduce manuscript wording.
+- `source_references`: source block identifier, start/end character offsets and a short rationale written in the model's own words. The schema has no verbatim quote field; avoiding reproduction in free-text fields remains a requirement not guaranteed by schema validation.
 - `recommended_action`.
 
 The application, not the model, should generate unique finding identifiers. The model must not set evidence verification statuses or claim that evidence is verified.
 
 Do not add a numerical confidence score in the first version. Such a score would be uncalibrated and could create unjustified confidence in the assessment.
 
-Use strict Pydantic validation: reject unexpected fields, invalid enum values, malformed responses and category mismatches.
+Use strict Pydantic validation: reject unexpected fields, invalid enum values and malformed responses. Category is assigned by the application, not accepted from provider output.
 
 ## 8. Evidence and source validation
 
@@ -213,16 +215,18 @@ The integration must include tests proving that:
 - provider errors do not expose manuscript content in logs;
 - deterministic screening remains functional when no LLM provider is configured.
 
+The existing foundation verifies schema and location constraints, not provider authorization, prompt-injection resistance or prevention of copying in free text. Full integration tests remain required.
+
 ## 12. Implementation sequence
 
-1. Implement and test the assessment-specific context builder.
-2. Define strict LLM request and response models.
-3. Define the provider protocol and deterministic fake provider.
-4. Introduce trusted provider approval and a transfer-boundary authorization check.
-5. Integrate Methodology Assessment into `ScreeningPipeline`.
-6. Merge the assessment and run final evidence verification.
-7. Add report provenance and explicit partial-processing behavior.
-8. Only after these controls pass, implement an optional real provider adapter.
+1. Done: assessment-specific context builder.
+2. Done for foundations: strict response models and context model; provider request/prompt envelope remains pending.
+3. Done: provider protocol and deterministic fake provider.
+4. Pending: trusted provider approval and transfer-boundary authorization.
+5. Pending: integrate Methodology Assessment into `ScreeningPipeline`.
+6. Pending: merge LLM assessment and run final evidence verification over combined results.
+7. Partially done: deterministic provenance; LLM assessment provenance and partial-processing behavior remain pending.
+8. Pending: optional real provider adapter only after relevant controls and approval.
 
 ## 13. Explicit limitations
 

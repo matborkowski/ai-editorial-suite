@@ -1,45 +1,41 @@
-# Pull Request Checklist — LLM Methodology Foundation
+# Pull Request Checklist — Deterministic MVP and LLM Methodology Foundation
 
-## Scope
-- [ ] The change is limited to provider-neutral methodology assessment foundations.
-- [ ] No real provider adapter or network call is introduced.
-- [ ] Deterministic screening behavior remains unchanged.
-- [ ] No confidential or real manuscript is used in tests or examples.
+Baseline: [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b553e339658bb5217ac49d395deb0a8918e4a6c8), 2026-12-03. Checked items describe the implemented and tested baseline, not a production approval.
 
-## Data minimization
-- [ ] Context is built only from explicitly selected `TextBlock` objects.
-- [ ] `ManuscriptData.full_text` is not passed implicitly.
-- [ ] References, funding, acknowledgements and unrelated sections are excluded by default.
-- [ ] Source block identifiers and document order are preserved.
-- [ ] Extraction warnings are retained without copying source text into logs.
+## Implemented foundation
 
-## LLM output and source traceability
-- [ ] LLM findings do not contain verbatim manuscript quotations.
-- [ ] LLM findings use `SourceReference` block IDs and character offsets.
-- [ ] Every referenced block was included in the assessment context.
-- [ ] Every offset range is valid for the referenced extracted block.
-- [ ] The application, not the LLM, assigns finding identifiers.
-- [ ] The application, not the LLM, assigns source-reference verification status.
-- [ ] `VERIFIED` means only that the location exists; it does not validate scientific reasoning.
-- [ ] Legacy deterministic `Evidence.quote` behavior is preserved and kept separate from LLM source references.
+- [x] Deterministic screening remains available and no real provider or external model call is integrated.
+- [x] Authorization is evaluated before document ingestion; retired pipeline steps are disabled.
+- [x] DOCX archive limits, strict immutable journal configuration and hierarchical section handling are implemented.
+- [x] Methodology context is built from explicitly selected blocks; full text is not implicitly passed.
+- [x] Recognized administrative sections and unassigned blocks are excluded; source IDs and order are retained.
+- [x] Strict provider-neutral schemas reject unexpected fields, invalid statuses and inconsistent findings.
+- [x] Source IDs and offset bounds are validated against the supplied context.
+- [x] Application assigns methodology category, finding IDs and verification status; schema has no quotation field.
+- [x] Deterministic evidence starts unverified and is checked independently; structural consistency quotations remain available internally.
+- [x] Deterministic report provenance and aggregate CLI summary are implemented.
+- [x] Human review is required; verified source locations do not establish scientific correctness.
 
-## Validation and failure handling
-- [ ] Unexpected response fields are rejected.
-- [ ] Invalid enums and malformed responses are rejected.
-- [ ] Incompatible assessment statuses and findings are rejected.
-- [ ] Unknown block IDs and invalid offset ranges are rejected.
-- [ ] Provider failure cannot erase deterministic findings.
-- [ ] Provider failure and validation errors do not expose manuscript text.
-- [ ] Human verification remains mandatory.
+## Verified CI baseline
 
-## Tests and CI
-- [ ] Full test suite passes locally.
-- [ ] Deterministic demo completes successfully.
-- [ ] New tests pass without network access or API credentials.
-- [ ] GitHub Actions checks pass.
-- [ ] No unrelated files or generated artifacts are included.
+- [x] [PR workflow 47169981202](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202): all six jobs successful.
+- [x] 608 regression tests; Windows and Ubuntu, Python 3.11 and 3.14.
+- [x] Ruff lint and formatting; 50 files in scope formatted.
+- [x] Scoped combined statement/branch coverage 97.46%, minimum 95%.
+- [x] No known vulnerabilities reported in resolved MVP dependency audit on Linux/Python 3.11.
+- [ ] Final review of the complete PR, documentation changes and current CI status.
+- [ ] Confirm latest base/head and absence of unintended files or generated artifacts before merge.
 
-## Review
-- [ ] Documentation matches the implemented behavior.
-- [ ] Remaining limitations are documented.
-- [ ] Branch is up to date with the intended base branch.
+## Future LLM integration gates (not required to merge the standalone foundation)
+
+- [ ] Trusted organization-level provider approval and authorization at every actual transfer boundary.
+- [ ] Versioned prompts and provider request envelope; bounded contexts and response payloads.
+- [ ] Fake-provider end-to-end integration, including denial before provider call and no external network access.
+- [ ] Prompt-injection controls and output minimization, including source reproduction in free-text fields.
+- [ ] Partial-processing status and preservation of deterministic results on provider failure.
+- [ ] Sanitized provider failures; integrated provenance and final evidence verification.
+- [ ] Controlled report display/export, retention, access control, and independent deployment security review.
+- [ ] Scientific benchmark with independent reference annotations and documented performance.
+- [ ] Organizational approval before any confidential processing or real-provider deployment.
+
+No confidential manuscript processing is authorized by completing this checklist. See [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).
