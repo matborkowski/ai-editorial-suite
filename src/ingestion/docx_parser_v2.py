@@ -105,6 +105,15 @@ SECTION_ALIASES = {
     "conflicts of interest": "conflicts_of_interest",
     "data availability": "data_availability",
     "supplementary materials": "supplementary_materials",
+    "author contributions": "author_contributions",
+    "author contribution": "author_contributions",
+    "competing interests": "conflicts_of_interest",
+    "declaration of competing interest": "conflicts_of_interest",
+    "data availability statement": "data_availability",
+    "institutional review board statement": "ethics",
+    "informed consent statement": "ethics",
+    "ethics statement": "ethics",
+    "ethical approval": "ethics",
 }
 
 
@@ -126,6 +135,45 @@ def recognize_section(text: str) -> str | None:
     return SECTION_ALIASES.get(
         normalize_heading(text)
     )
+
+
+ADMINISTRATIVE_SECTIONS = frozenset({
+    "references", "funding", "acknowledgments", "conflicts_of_interest",
+    "data_availability", "supplementary_materials", "author_contributions",
+    "ethics",
+})
+
+
+def heading_level(paragraph: Paragraph) -> int | None:
+    """Return Word's outline level (1–9), including inherited styles.
+
+    An explicit body-text outline level (9 in OOXML) is not a heading.
+    """
+    def read_level(element):
+        values = element.xpath("./w:pPr/w:outlineLvl/@w:val")
+        if not values:
+            return False, None
+        value = values[0]
+        if value in tuple(str(i) for i in range(9)):
+            return True, int(value) + 1
+        return True, None
+
+    found, level = read_level(paragraph._p)
+    if found:
+        return level
+
+    style = paragraph.style
+    seen = set()
+    while style is not None and style.style_id not in seen:
+        seen.add(style.style_id)
+        found, level = read_level(style.element)
+        if found:
+            return level
+        match = re.fullmatch(r"heading\s+([1-9])", style.name.lower())
+        if match:
+            return int(match.group(1))
+        style = style.base_style
+    return None
 
 
 def extract_table_text(table: Table) -> str:
@@ -178,6 +226,7 @@ def extract_manuscript(
 
     title = ""
     current_section = None
+    section_stack: list[tuple[int, str | None]] = []
     paragraph_number = 0
 
     keywords = []
@@ -208,6 +257,29 @@ def extract_manuscript(
     ) -> None:
 
         sections.setdefault(section, []).append(text)
+
+    def start_heading(level: int, recognized: str | None) -> str | None:
+        """Resolve a heading without promoting unknown branches into LLM context."""
+        while section_stack and section_stack[-1][0] >= level:
+            section_stack.pop()
+
+        if not section_stack:
+            section = recognized
+        else:
+            parent = section_stack[-1][1]
+            if parent is None or parent == "keywords":
+                section = None
+            elif parent in ADMINISTRATIVE_SECTIONS:
+                section = parent
+            elif recognized in ADMINISTRATIVE_SECTIONS:
+                section = recognized
+            else:
+                # Structured abstracts and scientific subsections stay in their
+                # recognized parent, even if a subsection name matches an alias.
+                section = parent
+
+        section_stack.append((level, section))
+        return section
 
     for item in doc.iter_inner_content():
 
@@ -290,20 +362,28 @@ def extract_manuscript(
         # --- SECTION HEADINGS ---
 
         section = recognize_section(text)
+        level = heading_level(item)
 
-        if section:
+        if section is not None or level is not None:
+            current_section = start_heading(level or 1, section)
 
-            current_section = section
-
-            sections.setdefault(section, [])
+            if current_section is None:
+                warnings.append(
+                    f"Unrecognized or ambiguous section at paragraph "
+                    f"{paragraph_number}; content retained without section assignment"
+                )
+            elif section == current_section:
+                sections.setdefault(current_section, [])
+            else:
+                # Preserve subsection headings in the extracted parent content.
+                append_section(current_section, text)
 
             add_block(
                 text,
-                section,
+                current_section,
                 paragraph_number,
                 BlockType.HEADING,
             )
-
             continue
 
         # --- INLINE ABSTRACT ---
@@ -317,6 +397,7 @@ def extract_manuscript(
         if inline_abstract:
 
             current_section = "abstract"
+            section_stack[:] = [(1, current_section)]
 
             abstract_text = (
                 inline_abstract.group(1).strip()
@@ -347,6 +428,7 @@ def extract_manuscript(
         if inline_keywords:
 
             current_section = "keywords"
+            section_stack[:] = [(1, current_section)]
 
             keyword_text = inline_keywords.group(1)
 
@@ -379,6 +461,7 @@ def extract_manuscript(
 
         if (
             not title
+            and not section_stack
             and current_section is None
             and block_type not in (
                 BlockType.TABLE_CAPTION,
@@ -387,7 +470,6 @@ def extract_manuscript(
             and (
                 style == "title"
                 or style == "normal"
-                or style.startswith("heading")
             )
         ):
 
