@@ -11,6 +11,11 @@ from src.editorial_pipeline.screening_models import (
     TextBlock,
     Evidence,
     Finding,
+    AssessmentStatus,
+    ManuscriptData,
+    CategoryAssessment,
+    ScreeningReport,
+    JournalConfig,
 )
 
 
@@ -148,15 +153,6 @@ def test_finding_json_serialization(valid_finding_data):
     assert result["category"] == "methodology"
     assert result["severity"] == "major"
     assert result["evidence"] == []
-
-
-from src.editorial_pipeline.screening_models import (
-    AssessmentStatus,
-    ManuscriptData,
-    CategoryAssessment,
-    ScreeningReport,
-    JournalConfig,
-)
 
 
 # --- MANUSCRIPT DATA TESTS ---
