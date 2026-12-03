@@ -1,9 +1,7 @@
-
 import pytest
 from docx import Document
 
 from src.editorial_pipeline.screening_models import ManuscriptData
-
 from src.ingestion.docx_parser_v2 import (
     extract_manuscript,
     recognize_section,
@@ -23,29 +21,19 @@ def synthetic_manuscript(tmp_path):
 
     doc.add_heading("Abstract", level=1)
 
-    doc.add_paragraph(
-        "An analytical method was developed."
-    )
+    doc.add_paragraph("An analytical method was developed.")
 
-    doc.add_paragraph(
-        "Method validation demonstrated acceptable precision."
-    )
+    doc.add_paragraph("Method validation demonstrated acceptable precision.")
 
-    doc.add_paragraph(
-        "Keywords: ICP-MS; palladium; method validation"
-    )
+    doc.add_paragraph("Keywords: ICP-MS; palladium; method validation")
 
     doc.add_heading("1. Introduction", level=1)
 
-    doc.add_paragraph(
-        "Elemental impurities require analytical control."
-    )
+    doc.add_paragraph("Elemental impurities require analytical control.")
 
     doc.add_heading("2. Materials and Methods", level=1)
 
-    doc.add_paragraph(
-        "An ICP-MS instrument was used."
-    )
+    doc.add_paragraph("An ICP-MS instrument was used.")
 
     table = doc.add_table(rows=2, cols=2)
 
@@ -57,15 +45,11 @@ def synthetic_manuscript(tmp_path):
 
     doc.add_heading("3. Results and Discussion", level=1)
 
-    doc.add_paragraph(
-        "The palladium recovery was 98.5%."
-    )
+    doc.add_paragraph("The palladium recovery was 98.5%.")
 
     doc.add_heading("4. Conclusions", level=1)
 
-    doc.add_paragraph(
-        "The analytical method was suitable for its intended use."
-    )
+    doc.add_paragraph("The analytical method was suitable for its intended use.")
 
     doc.save(path)
 
@@ -103,9 +87,7 @@ def test_section_recognition(heading, expected):
 
 
 def test_title_extraction(parsed_manuscript):
-    assert parsed_manuscript.title == (
-        "Determination of palladium using ICP-MS"
-    )
+    assert parsed_manuscript.title == ("Determination of palladium using ICP-MS")
 
 
 def test_multiline_abstract(parsed_manuscript):
@@ -136,41 +118,27 @@ def test_required_sections_extracted(parsed_manuscript):
         "conclusion",
     }
 
-    assert expected.issubset(
-        parsed_manuscript.sections.keys()
-    )
+    assert expected.issubset(parsed_manuscript.sections.keys())
 
 
 def test_methods_section_content(parsed_manuscript):
-    assert (
-        "An ICP-MS instrument was used."
-        in parsed_manuscript.sections["methods"]
-    )
+    assert "An ICP-MS instrument was used." in parsed_manuscript.sections["methods"]
 
 
 # --- TABLE EXTRACTION ---
 
 
 def test_table_content_extraction(parsed_manuscript):
-    assert (
-        "Element | Recovery (%)"
-        in parsed_manuscript.full_text
-    )
+    assert "Element | Recovery (%)" in parsed_manuscript.full_text
 
-    assert (
-        "Pd | 98.5"
-        in parsed_manuscript.sections["methods"]
-    )
+    assert "Pd | 98.5" in parsed_manuscript.sections["methods"]
 
 
 # --- TEXT BLOCK TRACEABILITY ---
 
 
 def test_unique_block_identifiers(parsed_manuscript):
-    block_ids = [
-        block.block_id
-        for block in parsed_manuscript.text_blocks
-    ]
+    block_ids = [block.block_id for block in parsed_manuscript.text_blocks]
 
     assert len(block_ids) == len(set(block_ids))
 
@@ -184,10 +152,7 @@ def test_sequential_block_identifiers(parsed_manuscript):
         )
     ]
 
-    actual = [
-        block.block_id
-        for block in parsed_manuscript.text_blocks
-    ]
+    actual = [block.block_id for block in parsed_manuscript.text_blocks]
 
     assert actual == expected
 
@@ -195,15 +160,11 @@ def test_sequential_block_identifiers(parsed_manuscript):
 def test_document_content_order(parsed_manuscript):
     full_text = parsed_manuscript.full_text
 
-    methods_position = full_text.index(
-        "An ICP-MS instrument was used."
-    )
+    methods_position = full_text.index("An ICP-MS instrument was used.")
 
     table_position = full_text.index("Pd | 98.5")
 
-    results_position = full_text.index(
-        "The palladium recovery was 98.5%."
-    )
+    results_position = full_text.index("The palladium recovery was 98.5%.")
 
     assert methods_position < table_position < results_position
 
@@ -221,10 +182,7 @@ def test_returns_manuscript_model(parsed_manuscript):
 
 
 def test_full_text_matches_blocks(parsed_manuscript):
-    expected = "\n".join(
-        block.text
-        for block in parsed_manuscript.text_blocks
-    )
+    expected = "\n".join(block.text for block in parsed_manuscript.text_blocks)
 
     assert parsed_manuscript.full_text == expected
 
@@ -234,9 +192,7 @@ def test_full_text_matches_blocks(parsed_manuscript):
 
 def test_nonexistent_file(tmp_path):
     with pytest.raises(FileNotFoundError):
-        extract_manuscript(
-            tmp_path / "missing.docx"
-        )
+        extract_manuscript(tmp_path / "missing.docx")
 
 
 def test_unsupported_file_format(tmp_path):
@@ -264,10 +220,7 @@ def test_missing_abstract_warning(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert (
-        "Abstract not identified"
-        in manuscript.extraction_warnings
-    )
+    assert "Abstract not identified" in manuscript.extraction_warnings
 
 
 def test_empty_document_warning(tmp_path):
@@ -280,7 +233,4 @@ def test_empty_document_warning(tmp_path):
 
     assert manuscript.text_blocks == []
 
-    assert (
-        "No extractable text identified"
-        in manuscript.extraction_warnings
-    )
+    assert "No extractable text identified" in manuscript.extraction_warnings

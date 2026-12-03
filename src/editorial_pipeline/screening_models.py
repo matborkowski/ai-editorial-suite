@@ -1,6 +1,4 @@
-
 from enum import Enum
-
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
@@ -88,7 +86,6 @@ class Finding(BaseModel):
     recommended_action: str = Field(min_length=1)
 
 
-
 class ManuscriptData(BaseModel):
     manuscript_id: str = Field(min_length=1)
     title: str = ""
@@ -102,10 +99,7 @@ class ManuscriptData(BaseModel):
 
     @model_validator(mode="after")
     def validate_block_ids(self):
-        block_ids = [
-            block.block_id
-            for block in self.text_blocks
-        ]
+        block_ids = [block.block_id for block in self.text_blocks]
 
         if len(block_ids) != len(set(block_ids)):
             raise ValueError("Duplicate text block identifiers")
@@ -125,15 +119,11 @@ class CategoryAssessment(BaseModel):
     def validate_assessment(self):
         for finding in self.findings:
             if finding.category != self.category:
-                raise ValueError(
-                    "Finding category must match assessment category"
-                )
+                raise ValueError("Finding category must match assessment category")
 
         if self.status == AssessmentStatus.ISSUES_DETECTED:
             if not self.findings:
-                raise ValueError(
-                    "Issues detected status requires findings"
-                )
+                raise ValueError("Issues detected status requires findings")
 
         incompatible_statuses = {
             AssessmentStatus.NO_ISSUES_DETECTED,
@@ -142,13 +132,9 @@ class CategoryAssessment(BaseModel):
         }
 
         if self.status in incompatible_statuses and self.findings:
-            raise ValueError(
-                "Assessment status is incompatible with findings"
-            )
+            raise ValueError("Assessment status is incompatible with findings")
 
-        if len(self.assessed_block_ids) != len(
-            set(self.assessed_block_ids)
-        ):
+        if len(self.assessed_block_ids) != len(set(self.assessed_block_ids)):
             raise ValueError("Duplicate assessed block identifiers")
 
         return self
@@ -156,6 +142,7 @@ class CategoryAssessment(BaseModel):
 
 class ReportProvenance(BaseModel):
     """Versioned deterministic rules and a canonical journal-profile digest."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     engine_version: str = Field(min_length=1)
@@ -175,10 +162,7 @@ class ScreeningReport(BaseModel):
 
     @model_validator(mode="after")
     def validate_report(self):
-        categories = [
-            assessment.category
-            for assessment in self.assessments
-        ]
+        categories = [assessment.category for assessment in self.assessments]
 
         if len(categories) != len(set(categories)):
             raise ValueError("Duplicate assessment categories")
@@ -196,17 +180,11 @@ class ScreeningReport(BaseModel):
 
     @property
     def total_findings(self) -> int:
-        return sum(
-            len(assessment.findings)
-            for assessment in self.assessments
-        )
+        return sum(len(assessment.findings) for assessment in self.assessments)
 
     @property
     def severity_counts(self) -> dict[str, int]:
-        counts = {
-            severity.value: 0
-            for severity in Severity
-        }
+        counts = {severity.value: 0 for severity in Severity}
 
         for assessment in self.assessments:
             for finding in assessment.findings:
@@ -231,9 +209,7 @@ class JournalConfig(BaseModel):
             and self.max_keywords is not None
             and self.min_keywords > self.max_keywords
         ):
-            raise ValueError(
-                "Minimum keyword count exceeds maximum"
-            )
+            raise ValueError("Minimum keyword count exceeds maximum")
 
         return self
 
@@ -246,35 +222,23 @@ class JournalConfig(BaseModel):
         }
 
         if not self.abstract_required and "abstract" in required:
-            raise ValueError(
-                "Abstract cannot be both optional and required"
-            )
+            raise ValueError("Abstract cannot be both optional and required")
 
         if not self.keywords_required and required.intersection(
             {"keywords", "key words"}
         ):
-            raise ValueError(
-                "Keywords cannot be both optional and required"
-            )
+            raise ValueError("Keywords cannot be both optional and required")
 
         if self.keywords_required and self.max_keywords == 0:
-            raise ValueError(
-                "Required keywords cannot have a maximum count of zero"
-            )
+            raise ValueError("Required keywords cannot have a maximum count of zero")
 
         return self
 
-    max_title_words: int | None = Field(
-        default=None, ge=1, strict=True
-    )
+    max_title_words: int | None = Field(default=None, ge=1, strict=True)
 
-    min_keywords: int | None = Field(
-        default=None, ge=0, strict=True
-    )
+    min_keywords: int | None = Field(default=None, ge=0, strict=True)
 
-    max_keywords: int | None = Field(
-        default=None, ge=0, strict=True
-    )
+    max_keywords: int | None = Field(default=None, ge=0, strict=True)
 
     abstract_required: bool = Field(default=True, strict=True)
     keywords_required: bool = Field(default=True, strict=True)
@@ -298,9 +262,6 @@ class JournalConfig(BaseModel):
             and self.max_abstract_words is not None
             and self.min_abstract_words > self.max_abstract_words
         ):
-            raise ValueError(
-                "Minimum abstract length cannot exceed maximum length"
-            )
+            raise ValueError("Minimum abstract length cannot exceed maximum length")
 
         return self
-

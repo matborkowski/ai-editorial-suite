@@ -1,4 +1,5 @@
 """Load the shared journal profile for the MVP."""
+
 from pathlib import Path
 
 from src.editorial_pipeline.screening_models import JournalConfig

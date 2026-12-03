@@ -1,4 +1,5 @@
 """Retired legacy step. Use ScreeningPipeline for authorized ingestion."""
+
 from src.editorial_pipeline.pipeline import PipelineStep
 
 

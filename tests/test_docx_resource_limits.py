@@ -1,4 +1,5 @@
 """Resource-limit regression tests for untrusted synthetic DOCX input."""
+
 from io import BytesIO
 from unittest.mock import Mock
 from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZipFile
@@ -6,10 +7,10 @@ from zipfile import ZIP_BZIP2, ZIP_DEFLATED, ZipFile
 import pytest
 from docx import Document
 
-from src.ingestion import docx_parser_v2 as parser
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.screening_models import JournalConfig
 from src.editorial_pipeline.secure_pipeline import PipelineStatus, SecurePipeline
+from src.ingestion import docx_parser_v2 as parser
 
 
 @pytest.fixture
@@ -90,7 +91,9 @@ def test_unsupported_compression_rejected(tmp_path, monkeypatch):
 
     document = Mock()
     monkeypatch.setattr(parser, "Document", document)
-    with pytest.raises(parser.DocumentParsingError, match="Unsupported DOCX archive compression"):
+    with pytest.raises(
+        parser.DocumentParsingError, match="Unsupported DOCX archive compression"
+    ):
         parser.extract_manuscript(path)
     document.assert_not_called()
 

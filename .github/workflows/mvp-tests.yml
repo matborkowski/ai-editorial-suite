@@ -42,71 +42,12 @@ jobs:
           python-version: "3.11"
       - name: Install development dependencies
         run: python -m pip install -r requirements-dev.txt
-      - name: Ruff correctness gate
+      - name: Ruff lint
         run: python -m ruff check src tests examples main_editorial.py
-      - name: Ruff extended lint baseline
-        run: python -m ruff check --select E4,E7,E9,F,I --exit-zero src tests examples main_editorial.py
-      - name: Ruff formatting baseline
-        shell: bash
-        run: |
-          if python -m ruff format --check src tests examples main_editorial.py; then
-            echo "Formatting is consistent."
-          else
-            status=$?
-            if [ "$status" -ne 1 ]; then
-              exit "$status"
-            fi
-            echo "::warning::Formatting differences remain; cleanup is not yet a blocking gate."
-          fi
-      - name: Branch coverage baseline
+      - name: Ruff formatting
+        run: python -m ruff format --check src tests examples main_editorial.py
+      - name: Branch coverage gate
         run: python -m pytest -q --cov --cov-report=term-missing
-
-  # Temporary read-only candidate for the one-time formatting migration.
-  # Never push from CI; apply the reviewed candidate in a separate commit.
-  format-preview:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/mvp-security-and-evidence'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install development dependencies
-        run: python -m pip install -r requirements-dev.txt
-      - name: Prepare formatting candidate
-        run: |
-          python -m ruff check --select I --fix src tests examples main_editorial.py
-          python -m ruff format src tests examples main_editorial.py
-          python -m ruff check --select E4,E7,E9,F,I src tests examples main_editorial.py
-          python -m ruff format --check src tests examples main_editorial.py
-      - name: Test formatting candidate
-        run: python -m pytest -q --cov --cov-report=term-missing
-      - name: Emit tracked Python changes for review
-        shell: bash
-        run: |
-          python - <<'PY'
-          import json
-          import subprocess
-          from pathlib import Path
-
-          paths = subprocess.check_output(
-              ["git", "diff", "--name-only", "-z", "--", "*.py"]
-          ).decode("utf-8").split("\x00")
-          files = [path for path in paths if path]
-          print("RUFF_PREVIEW_BEGIN " + str(len(files)))
-          for path in files:
-              original = subprocess.check_output(
-                  ["git", "rev-parse", "HEAD:" + path], text=True
-              ).strip()
-              content = Path(path).read_text(encoding="utf-8")
-              print("RUFF_PREVIEW_FILE " + json.dumps({
-                  "path": path, "original_sha": original, "content": content,
-              }, ensure_ascii=True))
-          print("RUFF_PREVIEW_END " + str(len(files)))
-          PY
 
   dependency-audit:
     runs-on: ubuntu-latest

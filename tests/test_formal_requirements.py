@@ -1,22 +1,19 @@
-
 import pytest
 from pydantic import ValidationError
 
+from src.editorial_pipeline.screening.completeness import (
+    check_completeness,
+)
+from src.editorial_pipeline.screening.formal_requirements import (
+    check_formal_requirements,
+    normalize_keyword,
+)
 from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
     BlockType,
     JournalConfig,
     ManuscriptData,
     TextBlock,
-)
-
-from src.editorial_pipeline.screening.completeness import (
-    check_completeness,
-)
-
-from src.editorial_pipeline.screening.formal_requirements import (
-    check_formal_requirements,
-    normalize_keyword,
 )
 
 
@@ -59,19 +56,14 @@ def manuscript():
         abstract=abstract,
         keywords=keywords,
         text_blocks=blocks,
-        full_text="\n".join(
-            block.text for block in blocks
-        ),
+        full_text="\n".join(block.text for block in blocks),
         source_format="docx",
     )
 
 
 def finding_ids(result):
 
-    return {
-        finding.finding_id
-        for finding in result.findings
-    }
+    return {finding.finding_id for finding in result.findings}
 
 
 # --- CONFIGURATION VALIDATION ---
@@ -105,7 +97,6 @@ def test_default_configuration():
 def test_invalid_configuration(fields):
 
     with pytest.raises(ValidationError):
-
         JournalConfig(
             journal_name="Test Journal",
             **fields,
@@ -171,9 +162,7 @@ def test_missing_title(manuscript):
         config,
     )
 
-    assert result.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert result.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
 
 # --- KEYWORD COUNT ---
@@ -239,9 +228,7 @@ def test_missing_keywords(manuscript):
         config,
     )
 
-    assert result.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert result.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
     assert result.findings == []
 
@@ -372,9 +359,7 @@ def test_no_configured_checks(manuscript):
         config,
     )
 
-    assert result.status == (
-        AssessmentStatus.NOT_APPLICABLE
-    )
+    assert result.status == (AssessmentStatus.NOT_APPLICABLE)
 
 
 def test_all_requirements_satisfied(manuscript):
@@ -392,9 +377,7 @@ def test_all_requirements_satisfied(manuscript):
         config,
     )
 
-    assert result.status == (
-        AssessmentStatus.NO_ISSUES_DETECTED
-    )
+    assert result.status == (AssessmentStatus.NO_ISSUES_DETECTED)
 
 
 def test_multiple_violations(manuscript):
@@ -415,9 +398,7 @@ def test_multiple_violations(manuscript):
         "FORM-003",
     }
 
-    assert result.status == (
-        AssessmentStatus.ISSUES_DETECTED
-    )
+    assert result.status == (AssessmentStatus.ISSUES_DETECTED)
 
 
 # --- TRACEABILITY ---
@@ -435,9 +416,7 @@ def test_title_evidence(manuscript):
         config,
     )
 
-    assert result.findings[0].evidence[0].block_id == (
-        "BLOCK-0001"
-    )
+    assert result.findings[0].evidence[0].block_id == ("BLOCK-0001")
 
 
 def test_keyword_evidence(manuscript):
@@ -452,9 +431,7 @@ def test_keyword_evidence(manuscript):
         config,
     )
 
-    assert result.findings[0].evidence[0].block_id == (
-        "BLOCK-0003"
-    )
+    assert result.findings[0].evidence[0].block_id == ("BLOCK-0003")
 
 
 def test_unique_assessed_block_ids(manuscript):
@@ -471,6 +448,4 @@ def test_unique_assessed_block_ids(manuscript):
         config,
     )
 
-    assert result.assessed_block_ids == [
-        "BLOCK-0003"
-    ]
+    assert result.assessed_block_ids == ["BLOCK-0003"]

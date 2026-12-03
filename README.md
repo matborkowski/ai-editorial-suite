@@ -36,12 +36,11 @@ Install the development tools separately from the supported MVP dependencies:
 ```powershell
 python -m pip install -r requirements-dev.txt
 python -m ruff check src tests examples main_editorial.py
-python -m ruff check --select E4,E7,E9,F,I src tests examples main_editorial.py
 python -m ruff format --check src tests examples main_editorial.py
 python -m pytest -q --cov --cov-report=term-missing
 ```
 
-Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on the initial correctness rule set (E9, F63, F7, F82); broader lint findings and formatting differences are reported without blocking until the existing baseline is cleaned up. The retired standalone reviewer store, old models and old DOCX parser are outside the lint and coverage scope. Disabled pipeline steps remain in scope. Coverage includes branch coverage for supported source, CLI and example code, with a 95% minimum combined statement/branch coverage threshold (initial measured baseline: 97.5% on Linux/Python 3.11). Ruff is pinned to the baseline version for consistent formatting.
+Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on Ruff lint (E4, E7, E9, F and I) and formatting differences. The initial formatting migration passed all 608 tests with 97.46% combined statement/branch coverage. The retired standalone reviewer store, old models and old DOCX parser are outside the lint and coverage scope. Disabled pipeline steps remain in scope. Coverage includes branch coverage for supported source, CLI and example code, with a 95% minimum combined statement/branch coverage threshold (initial measured baseline: 97.5% on Linux/Python 3.11). Ruff is pinned to the baseline version for consistent formatting.
 
 A separate CI job uses pip-audit to check the resolved MVP dependency set for known vulnerabilities. It requires network access and fails on audit errors or known vulnerabilities. This audit resolves the requirements on Linux/Python 3.11; it is not a lockfile, a cross-platform audit or a complete security assessment. No manuscript data is used for these checks.
 

@@ -1,6 +1,8 @@
-
 from collections import Counter
 
+from src.editorial_pipeline.screening.completeness import (
+    count_words,
+)
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
@@ -14,16 +16,10 @@ from src.editorial_pipeline.screening_models import (
     Severity,
 )
 
-from src.editorial_pipeline.screening.completeness import (
-    count_words,
-)
-
 
 def normalize_keyword(keyword: str) -> str:
 
-    return " ".join(
-        keyword.casefold().split()
-    )
+    return " ".join(keyword.casefold().split())
 
 
 def check_formal_requirements(
@@ -44,23 +40,12 @@ def check_formal_requirements(
         evidence = []
 
         for block in manuscript.text_blocks:
-
-            matches = (
-                (
-                    field == "title"
-                    and block.block_type == BlockType.TITLE
-                )
-                or (
-                    field == "keywords"
-                    and block.section == "keywords"
-                )
+            matches = (field == "title" and block.block_type == BlockType.TITLE) or (
+                field == "keywords" and block.section == "keywords"
             )
 
             if matches:
-
-                assessed_block_ids.append(
-                    block.block_id
-                )
+                assessed_block_ids.append(block.block_id)
 
                 evidence.append(
                     Evidence(
@@ -88,36 +73,26 @@ def check_formal_requirements(
                 description=description,
                 evidence=evidence,
                 recommended_action=(
-                    "Verify the original manuscript "
-                    "against journal author guidelines."
+                    "Verify the original manuscript against journal author guidelines."
                 ),
             )
         )
 
     title = manuscript.title.strip()
 
-    keywords = [
-        keyword.strip()
-        for keyword in manuscript.keywords
-        if keyword.strip()
-    ]
+    keywords = [keyword.strip() for keyword in manuscript.keywords if keyword.strip()]
 
     # --- TITLE LENGTH ---
 
     if config.max_title_words is not None:
-
         if title:
-
             checks_performed += 1
 
-            title_evidence = collect_evidence(
-                "title"
-            )
+            title_evidence = collect_evidence("title")
 
             word_count = count_words(title)
 
             if word_count > config.max_title_words:
-
                 add_finding(
                     "FORM-001",
                     "Title exceeds maximum length",
@@ -131,10 +106,7 @@ def check_formal_requirements(
                 )
 
         else:
-
-            limitations.append(
-                "Title length could not be evaluated."
-            )
+            limitations.append("Title length could not be evaluated.")
 
     # --- KEYWORD REQUIREMENTS ---
 
@@ -145,21 +117,15 @@ def check_formal_requirements(
     )
 
     if keyword_checks_enabled:
-
         if keywords:
-
-            keyword_evidence = collect_evidence(
-                "keywords"
-            )
+            keyword_evidence = collect_evidence("keywords")
 
             keyword_count = len(keywords)
 
             if config.min_keywords is not None:
-
                 checks_performed += 1
 
                 if keyword_count < config.min_keywords:
-
                     add_finding(
                         "FORM-002",
                         "Keyword count below minimum",
@@ -173,11 +139,9 @@ def check_formal_requirements(
                     )
 
             if config.max_keywords is not None:
-
                 checks_performed += 1
 
                 if keyword_count > config.max_keywords:
-
                     add_finding(
                         "FORM-003",
                         "Keyword count exceeds maximum",
@@ -191,36 +155,26 @@ def check_formal_requirements(
                     )
 
             if config.unique_keywords_required:
-
                 checks_performed += 1
 
-                counts = Counter(
-                    normalize_keyword(keyword)
-                    for keyword in keywords
-                )
+                counts = Counter(normalize_keyword(keyword) for keyword in keywords)
 
                 duplicates = sorted(
-                    keyword
-                    for keyword, count in counts.items()
-                    if count > 1
+                    keyword for keyword, count in counts.items() if count > 1
                 )
 
                 if duplicates:
-
                     add_finding(
                         "FORM-004",
                         "Duplicate keywords identified",
                         (
                             "Repeated keywords were "
-                            "identified: "
-                            + ", ".join(duplicates)
-                            + "."
+                            "identified: " + ", ".join(duplicates) + "."
                         ),
                         keyword_evidence,
                     )
 
         else:
-
             limitations.append(
                 "Keyword requirements could not be "
                 "evaluated because no keywords "
@@ -230,19 +184,15 @@ def check_formal_requirements(
     # --- ASSESSMENT STATUS ---
 
     if findings:
-
         status = AssessmentStatus.ISSUES_DETECTED
 
     elif limitations:
-
         status = AssessmentStatus.INSUFFICIENT_INFORMATION
 
     elif checks_performed == 0:
-
         status = AssessmentStatus.NOT_APPLICABLE
 
     else:
-
         status = AssessmentStatus.NO_ISSUES_DETECTED
 
     return CategoryAssessment(
@@ -255,8 +205,6 @@ def check_formal_requirements(
             "potential issues."
         ),
         findings=findings,
-        assessed_block_ids=list(
-            dict.fromkeys(assessed_block_ids)
-        ),
+        assessed_block_ids=list(dict.fromkeys(assessed_block_ids)),
         limitations=limitations,
     )

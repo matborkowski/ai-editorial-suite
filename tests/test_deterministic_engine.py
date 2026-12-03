@@ -1,11 +1,16 @@
-
 from unittest.mock import Mock
 
 import pytest
-
 from docx import Document
 from pydantic import ValidationError
 
+from src.editorial_pipeline.privacy_models import (
+    ProcessingRequest,
+)
+from src.editorial_pipeline.screening.deterministic_engine import (
+    DeterministicScreeningEngine,
+    merge_assessments,
+)
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
@@ -13,24 +18,12 @@ from src.editorial_pipeline.screening_models import (
     JournalConfig,
     ScreeningReport,
 )
-
-from src.editorial_pipeline.privacy_models import (
-    ProcessingRequest,
-)
-
-from src.editorial_pipeline.secure_pipeline import (
-    PipelineStatus,
-)
-
 from src.editorial_pipeline.screening_pipeline import (
     ScreeningPipeline,
 )
-
-from src.editorial_pipeline.screening.deterministic_engine import (
-    DeterministicScreeningEngine,
-    merge_assessments,
+from src.editorial_pipeline.secure_pipeline import (
+    PipelineStatus,
 )
-
 from src.ingestion.docx_parser_v2 import (
     extract_manuscript,
 )
@@ -77,28 +70,20 @@ def document_path(tmp_path):
 
     doc.add_heading("Abstract", level=1)
 
-    doc.add_paragraph(
-        "This study evaluates a new analytical method."
-    )
+    doc.add_paragraph("This study evaluates a new analytical method.")
 
-    doc.add_paragraph(
-        "Keywords: ICP-MS; validation; palladium"
-    )
+    doc.add_paragraph("Keywords: ICP-MS; validation; palladium")
 
     doc.add_heading(
         "Materials and Methods",
         level=1,
     )
 
-    doc.add_paragraph(
-        "An ICP-MS instrument was used."
-    )
+    doc.add_paragraph("An ICP-MS instrument was used.")
 
     doc.add_heading("Results", level=1)
 
-    doc.add_paragraph(
-        "The results are presented in Table 1."
-    )
+    doc.add_paragraph("The results are presented in Table 1.")
 
     doc.add_paragraph(
         "Table 1. Analytical results.",
@@ -168,7 +153,6 @@ def all_finding_ids(report):
 def test_conflicting_configuration(fields):
 
     with pytest.raises(ValidationError):
-
         JournalConfig(
             journal_name="Test Journal",
             **fields,
@@ -186,13 +170,9 @@ def test_duplicate_keywords_preserved(tmp_path):
 
     doc.add_heading("Synthetic study", level=0)
 
-    doc.add_paragraph(
-        "Abstract: Synthetic analytical study."
-    )
+    doc.add_paragraph("Abstract: Synthetic analytical study.")
 
-    doc.add_paragraph(
-        "Keywords: ICP-MS; ICP-MS; validation"
-    )
+    doc.add_paragraph("Keywords: ICP-MS; ICP-MS; validation")
 
     doc.save(path)
 
@@ -217,13 +197,9 @@ def test_duplicate_keywords_detected_end_to_end(
 
     doc.add_heading("Synthetic study", level=0)
 
-    doc.add_paragraph(
-        "Abstract: This is a synthetic analytical study."
-    )
+    doc.add_paragraph("Abstract: This is a synthetic analytical study.")
 
-    doc.add_paragraph(
-        "Keywords: ICP-MS; ICP-MS; validation"
-    )
+    doc.add_paragraph("Keywords: ICP-MS; ICP-MS; validation")
 
     doc.save(path)
 
@@ -284,39 +260,41 @@ def test_merge_statuses(first, second, expected):
 def test_merge_empty_assessments():
 
     with pytest.raises(ValueError):
-
         merge_assessments([])
 
 
 def test_merge_different_categories():
 
     with pytest.raises(ValueError):
-
-        merge_assessments([
-            CategoryAssessment(
-                category=AssessmentCategory.COMPLETENESS,
-            ),
-            CategoryAssessment(
-                category=AssessmentCategory.CONSISTENCY,
-            ),
-        ])
+        merge_assessments(
+            [
+                CategoryAssessment(
+                    category=AssessmentCategory.COMPLETENESS,
+                ),
+                CategoryAssessment(
+                    category=AssessmentCategory.CONSISTENCY,
+                ),
+            ]
+        )
 
 
 def test_merge_unique_block_ids():
 
-    result = merge_assessments([
-        CategoryAssessment(
-            category=AssessmentCategory.COMPLETENESS,
-            assessed_block_ids=["BLOCK-0001"],
-        ),
-        CategoryAssessment(
-            category=AssessmentCategory.COMPLETENESS,
-            assessed_block_ids=[
-                "BLOCK-0001",
-                "BLOCK-0002",
-            ],
-        ),
-    ])
+    result = merge_assessments(
+        [
+            CategoryAssessment(
+                category=AssessmentCategory.COMPLETENESS,
+                assessed_block_ids=["BLOCK-0001"],
+            ),
+            CategoryAssessment(
+                category=AssessmentCategory.COMPLETENESS,
+                assessed_block_ids=[
+                    "BLOCK-0001",
+                    "BLOCK-0002",
+                ],
+            ),
+        ]
+    )
 
     assert result.assessed_block_ids == [
         "BLOCK-0001",
@@ -336,9 +314,7 @@ def test_report_model(manuscript, journal_config):
 
     assert isinstance(report, ScreeningReport)
 
-    assert report.manuscript_id == (
-        manuscript.manuscript_id
-    )
+    assert report.manuscript_id == (manuscript.manuscript_id)
 
 
 def test_all_categories_present(
@@ -353,10 +329,9 @@ def test_all_categories_present(
 
     assert len(report.assessments) == 5
 
-    assert {
-        assessment.category
-        for assessment in report.assessments
-    } == set(AssessmentCategory)
+    assert {assessment.category for assessment in report.assessments} == set(
+        AssessmentCategory
+    )
 
 
 @pytest.mark.parametrize(
@@ -380,9 +355,7 @@ def test_scientific_categories_not_assessed(
 
     assessment = get_assessment(report, category)
 
-    assert assessment.status == (
-        AssessmentStatus.NOT_ASSESSED
-    )
+    assert assessment.status == (AssessmentStatus.NOT_ASSESSED)
 
     assert assessment.findings == []
 
@@ -409,9 +382,12 @@ def test_merged_findings(
 
     manuscript.sections.pop("methods")
 
-    journal_config = JournalConfig.model_validate({
-        **journal_config.model_dump(), "max_title_words": 2,
-    })
+    journal_config = JournalConfig.model_validate(
+        {
+            **journal_config.model_dump(),
+            "max_title_words": 2,
+        }
+    )
 
     report = DeterministicScreeningEngine().run(
         manuscript,
@@ -423,10 +399,7 @@ def test_merged_findings(
         AssessmentCategory.COMPLETENESS,
     )
 
-    ids = {
-        finding.finding_id
-        for finding in completeness.findings
-    }
+    ids = {finding.finding_id for finding in completeness.findings}
 
     assert {
         "COMP-006-METHODS",
@@ -434,9 +407,7 @@ def test_merged_findings(
         "FORM-002",
     }.issubset(ids)
 
-    assert completeness.status == (
-        AssessmentStatus.ISSUES_DETECTED
-    )
+    assert completeness.status == (AssessmentStatus.ISSUES_DETECTED)
 
 
 def test_report_requires_human_verification(
@@ -462,9 +433,7 @@ def test_report_serialization(
         journal_config,
     )
 
-    restored = ScreeningReport.model_validate_json(
-        report.model_dump_json()
-    )
+    restored = ScreeningReport.model_validate_json(report.model_dump_json())
 
     assert restored == report
 
@@ -503,9 +472,7 @@ def test_complete_screening_pipeline(
 
     assert result.ingestion.policy_decision.authorized
 
-    assert result.report.manuscript_id == (
-        result.ingestion.manuscript.manuscript_id
-    )
+    assert result.report.manuscript_id == (result.ingestion.manuscript.manuscript_id)
 
 
 def test_denied_request_does_not_run_screening(
@@ -516,8 +483,7 @@ def test_denied_request_does_not_run_screening(
     engine = Mock()
 
     monkeypatch.setattr(
-        "src.editorial_pipeline.screening_pipeline"
-        ".DeterministicScreeningEngine",
+        "src.editorial_pipeline.screening_pipeline.DeterministicScreeningEngine",
         engine,
     )
 
@@ -548,8 +514,7 @@ def test_failed_ingestion_does_not_run_screening(
     engine = Mock()
 
     monkeypatch.setattr(
-        "src.editorial_pipeline.screening_pipeline"
-        ".DeterministicScreeningEngine",
+        "src.editorial_pipeline.screening_pipeline.DeterministicScreeningEngine",
         engine,
     )
 
@@ -577,13 +542,10 @@ def test_screening_error_is_sanitized(
 
     engine = Mock()
 
-    engine.return_value.run.side_effect = (
-        RuntimeError(secret)
-    )
+    engine.return_value.run.side_effect = RuntimeError(secret)
 
     monkeypatch.setattr(
-        "src.editorial_pipeline.screening_pipeline"
-        ".DeterministicScreeningEngine",
+        "src.editorial_pipeline.screening_pipeline.DeterministicScreeningEngine",
         engine,
     )
 
@@ -614,7 +576,4 @@ def test_demo_external_transfer_remains_disabled(
 
     assert result.status == PipelineStatus.COMPLETED
 
-    assert (
-        result.ingestion.policy_decision
-        .external_transfer_allowed is False
-    )
+    assert result.ingestion.policy_decision.external_transfer_allowed is False

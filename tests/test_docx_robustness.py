@@ -1,14 +1,12 @@
-
 import base64
 from io import BytesIO
 
 import pytest
 from docx import Document
 
-
 from src.ingestion.docx_parser_v2 import (
-    extract_manuscript,
     DocumentParsingError,
+    extract_manuscript,
 )
 
 
@@ -24,9 +22,7 @@ def test_inline_abstract(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert manuscript.abstract == (
-        "This study evaluates a new method."
-    )
+    assert manuscript.abstract == ("This study evaluates a new method.")
 
 
 def test_repeated_sections(tmp_path):
@@ -48,9 +44,7 @@ def test_repeated_sections(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert manuscript.sections["results"] == (
-        "First result.\nSecond result."
-    )
+    assert manuscript.sections["results"] == ("First result.\nSecond result.")
 
 
 def test_document_without_heading_styles(tmp_path):
@@ -66,13 +60,9 @@ def test_document_without_heading_styles(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert manuscript.title == (
-        "Synthetic research manuscript"
-    )
+    assert manuscript.title == ("Synthetic research manuscript")
 
-    assert manuscript.abstract == (
-        "This is the abstract."
-    )
+    assert manuscript.abstract == ("This is the abstract.")
 
     assert "introduction" in manuscript.sections
 
@@ -92,11 +82,11 @@ def test_multiline_keywords(tmp_path):
     manuscript = extract_manuscript(path)
 
     assert manuscript.keywords == [
-    "ICP-MS",
-    "palladium",
-    "method validation",
-    "ICP-MS",
-]
+        "ICP-MS",
+        "palladium",
+        "method validation",
+        "ICP-MS",
+    ]
 
 
 def test_custom_subsection_content_preserved(tmp_path):
@@ -111,15 +101,9 @@ def test_custom_subsection_content_preserved(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert (
-        "2.1. Instrumentation"
-        in manuscript.sections["methods"]
-    )
+    assert "2.1. Instrumentation" in manuscript.sections["methods"]
 
-    assert (
-        "An ICP-MS instrument was used."
-        in manuscript.sections["methods"]
-    )
+    assert "An ICP-MS instrument was used." in manuscript.sections["methods"]
 
 
 def test_stable_block_identifiers(tmp_path):
@@ -134,15 +118,9 @@ def test_stable_block_identifiers(tmp_path):
     first = extract_manuscript(path)
     second = extract_manuscript(path)
 
-    first_blocks = [
-        block.model_dump()
-        for block in first.text_blocks
-    ]
+    first_blocks = [block.model_dump() for block in first.text_blocks]
 
-    second_blocks = [
-        block.model_dump()
-        for block in second.text_blocks
-    ]
+    second_blocks = [block.model_dump() for block in second.text_blocks]
 
     assert first_blocks == second_blocks
 
@@ -172,26 +150,18 @@ def test_paragraph_with_text_and_image(tmp_path):
     doc.add_heading("Synthetic manuscript", level=0)
     doc.add_heading("Results", level=1)
 
-    paragraph = doc.add_paragraph(
-        "The experimental results are presented below."
-    )
+    paragraph = doc.add_paragraph("The experimental results are presented below.")
 
-    paragraph.add_run().add_picture(
-        BytesIO(image_data)
-    )
+    paragraph.add_run().add_picture(BytesIO(image_data))
 
     doc.save(path)
 
     manuscript = extract_manuscript(path)
 
-    assert (
-        "The experimental results are presented below."
-        in manuscript.full_text
-    )
+    assert "The experimental results are presented below." in manuscript.full_text
 
     assert any(
-        "Image detected" in warning
-        for warning in manuscript.extraction_warnings
+        "Image detected" in warning for warning in manuscript.extraction_warnings
     )
 
 
@@ -215,10 +185,7 @@ def test_nested_table_warning(tmp_path):
 
     manuscript = extract_manuscript(path)
 
-    assert (
-        "Nested table content may be incomplete"
-        in manuscript.extraction_warnings
-    )
+    assert "Nested table content may be incomplete" in manuscript.extraction_warnings
 
 
 def test_merged_table_cells_warning(tmp_path):
@@ -230,9 +197,7 @@ def test_merged_table_cells_warning(tmp_path):
 
     table = doc.add_table(rows=2, cols=2)
 
-    merged = table.cell(0, 0).merge(
-        table.cell(0, 1)
-    )
+    merged = table.cell(0, 0).merge(table.cell(0, 1))
 
     merged.text = "Combined header"
 
@@ -244,6 +209,5 @@ def test_merged_table_cells_warning(tmp_path):
     manuscript = extract_manuscript(path)
 
     assert any(
-        "merged" in warning.lower()
-        for warning in manuscript.extraction_warnings
+        "merged" in warning.lower() for warning in manuscript.extraction_warnings
     )

@@ -5,8 +5,13 @@ from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
 from src.editorial_pipeline.screening_models import (
-    Evidence, EvidenceStatus, ManuscriptData, TextBlock,
-    Finding, CategoryAssessment, ScreeningReport,
+    CategoryAssessment,
+    Evidence,
+    EvidenceStatus,
+    Finding,
+    ManuscriptData,
+    ScreeningReport,
+    TextBlock,
 )
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
@@ -23,20 +28,23 @@ def manuscript():
     )
 
 
-@pytest.mark.parametrize("block_id,quote,expected", [
-    ("B1", "Recovery was 82%. RSD was 12.5%.", EvidenceStatus.VERIFIED),
-    ("B1", "Recovery was 82%", EvidenceStatus.VERIFIED),
-    ("B1", "Recovery was 99%", EvidenceStatus.NOT_FOUND),
-    ("B1", "RSD was 1.25%", EvidenceStatus.NOT_FOUND),
-    ("B1", "recovery was 82%", EvidenceStatus.NOT_FOUND),
-    ("B1", "Recovery  was 82%", EvidenceStatus.NOT_FOUND),
-    ("B1", "Recovery was 82!", EvidenceStatus.NOT_FOUND),
-    ("B1", "   ", EvidenceStatus.NOT_FOUND),
-    ("missing", "Recovery was 82%", EvidenceStatus.NOT_FOUND),
-    ("B2", "Recovery was 82%", EvidenceStatus.NOT_FOUND),
-    ("B2", "84\nSample B", EvidenceStatus.VERIFIED),
-    ("B2", "Sample A | 84", EvidenceStatus.VERIFIED),
-])
+@pytest.mark.parametrize(
+    "block_id,quote,expected",
+    [
+        ("B1", "Recovery was 82%. RSD was 12.5%.", EvidenceStatus.VERIFIED),
+        ("B1", "Recovery was 82%", EvidenceStatus.VERIFIED),
+        ("B1", "Recovery was 99%", EvidenceStatus.NOT_FOUND),
+        ("B1", "RSD was 1.25%", EvidenceStatus.NOT_FOUND),
+        ("B1", "recovery was 82%", EvidenceStatus.NOT_FOUND),
+        ("B1", "Recovery  was 82%", EvidenceStatus.NOT_FOUND),
+        ("B1", "Recovery was 82!", EvidenceStatus.NOT_FOUND),
+        ("B1", "   ", EvidenceStatus.NOT_FOUND),
+        ("missing", "Recovery was 82%", EvidenceStatus.NOT_FOUND),
+        ("B2", "Recovery was 82%", EvidenceStatus.NOT_FOUND),
+        ("B2", "84\nSample B", EvidenceStatus.VERIFIED),
+        ("B2", "Sample A | 84", EvidenceStatus.VERIFIED),
+    ],
+)
 def test_literal_matching(manuscript, block_id, quote, expected):
     evidence = Evidence(block_id=block_id, quote=quote)
     result = EvidenceVerifier(manuscript).verify_evidence(evidence)
@@ -49,40 +57,61 @@ def test_literal_matching(manuscript, block_id, quote, expected):
 @pytest.mark.parametrize("status", list(EvidenceStatus))
 def test_incoming_status_is_never_trusted(manuscript, status):
     verifier = EvidenceVerifier(manuscript)
-    assert verifier.verify_evidence(
-        Evidence(block_id="B1", quote="invented", status=status)
-    ).status == EvidenceStatus.NOT_FOUND
-    assert verifier.verify_evidence(
-        Evidence(block_id="B1", quote="82%", status=status)
-    ).status == EvidenceStatus.VERIFIED
+    assert (
+        verifier.verify_evidence(
+            Evidence(block_id="B1", quote="invented", status=status)
+        ).status
+        == EvidenceStatus.NOT_FOUND
+    )
+    assert (
+        verifier.verify_evidence(
+            Evidence(block_id="B1", quote="82%", status=status)
+        ).status
+        == EvidenceStatus.VERIFIED
+    )
 
 
 def make_report(evidence, manuscript_id="synthetic"):
     return ScreeningReport(
-        report_id="R1", manuscript_id=manuscript_id,
-        assessments=[CategoryAssessment(
-            category="consistency", status="issues_detected",
-            findings=[Finding(
-                finding_id="F1", category="consistency", severity="major",
-                title="Potential issue", description="Check source",
-                recommended_action="Human review", evidence=evidence,
-            )],
-        )],
+        report_id="R1",
+        manuscript_id=manuscript_id,
+        assessments=[
+            CategoryAssessment(
+                category="consistency",
+                status="issues_detected",
+                findings=[
+                    Finding(
+                        finding_id="F1",
+                        category="consistency",
+                        severity="major",
+                        title="Potential issue",
+                        description="Check source",
+                        recommended_action="Human review",
+                        evidence=evidence,
+                    )
+                ],
+            )
+        ],
     )
 
 
 def test_report_preserves_findings_and_original(manuscript):
-    report = make_report([
-        Evidence(block_id="B1", quote="82%"),
-        Evidence(block_id="B1", quote="99%", status="verified"),
-    ])
+    report = make_report(
+        [
+            Evidence(block_id="B1", quote="82%"),
+            Evidence(block_id="B1", quote="99%", status="verified"),
+        ]
+    )
     verifier = EvidenceVerifier(manuscript)
     result = verifier.verify_report(report)
     items = result.assessments[0].findings[0].evidence
     assert [item.status for item in items] == [
-        EvidenceStatus.VERIFIED, EvidenceStatus.NOT_FOUND,
+        EvidenceStatus.VERIFIED,
+        EvidenceStatus.NOT_FOUND,
     ]
-    assert report.assessments[0].findings[0].evidence[1].status == EvidenceStatus.VERIFIED
+    assert (
+        report.assessments[0].findings[0].evidence[1].status == EvidenceStatus.VERIFIED
+    )
     assert result.total_findings == report.total_findings
     assert result.human_verification_required
     assert any("could not be verified" in item for item in result.limitations)
@@ -110,7 +139,8 @@ def test_pipeline_demo_evidence(tmp_path):
     path = tmp_path / "synthetic.docx"
     create_synthetic_manuscript(path)
     result = ScreeningPipeline().run(
-        path, ProcessingRequest(classification="synthetic", mode="demo"),
+        path,
+        ProcessingRequest(classification="synthetic", mode="demo"),
         load_journal_config(),
     )
     assert result.status == PipelineStatus.COMPLETED
@@ -131,7 +161,8 @@ def test_pipeline_fails_closed_on_verifier_error(tmp_path, monkeypatch):
 
     monkeypatch.setattr(EvidenceVerifier, "verify_report", fail)
     result = ScreeningPipeline().run(
-        path, ProcessingRequest(classification="synthetic", mode="demo"),
+        path,
+        ProcessingRequest(classification="synthetic", mode="demo"),
         load_journal_config(),
     )
     assert result.status == PipelineStatus.FAILED
@@ -145,32 +176,36 @@ def test_source_references_are_verified_by_offsets_without_quotes(manuscript):
     report = ScreeningReport(
         report_id="R-SOURCE-1",
         manuscript_id="synthetic",
-        assessments=[CategoryAssessment(
-            category="methodology",
-            status="issues_detected",
-            findings=[Finding(
-                finding_id="F-SOURCE-1",
+        assessments=[
+            CategoryAssessment(
                 category="methodology",
-                severity="minor",
-                title="Potential methods issue",
-                description="The method description needs clarification.",
-                recommended_action="Add the missing method details.",
-                source_references=[
-                    SourceReference(
-                        block_id="B1",
-                        start_offset=0,
-                        end_offset=17,
-                        rationale="This span contains the recovery result.",
-                    ),
-                    SourceReference(
-                        block_id="B1",
-                        start_offset=0,
-                        end_offset=999,
-                        rationale="Invalid range.",
-                    ),
+                status="issues_detected",
+                findings=[
+                    Finding(
+                        finding_id="F-SOURCE-1",
+                        category="methodology",
+                        severity="minor",
+                        title="Potential methods issue",
+                        description="The method description needs clarification.",
+                        recommended_action="Add the missing method details.",
+                        source_references=[
+                            SourceReference(
+                                block_id="B1",
+                                start_offset=0,
+                                end_offset=17,
+                                rationale="This span contains the recovery result.",
+                            ),
+                            SourceReference(
+                                block_id="B1",
+                                start_offset=0,
+                                end_offset=999,
+                                rationale="Invalid range.",
+                            ),
+                        ],
+                    )
                 ],
-            )],
-        )],
+            )
+        ],
     )
 
     result = EvidenceVerifier(manuscript).verify_report(report)

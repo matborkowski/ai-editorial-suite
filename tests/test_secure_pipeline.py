@@ -1,30 +1,23 @@
-
 import logging
 from unittest.mock import Mock
 
 import pytest
 from docx import Document
 
+from src.editorial_pipeline.privacy_models import (
+    ProcessingRequest,
+)
 from src.editorial_pipeline.screening_models import (
     JournalConfig,
     ManuscriptData,
     TextBlock,
 )
-
-from src.editorial_pipeline.privacy_models import (
-    ProcessingRequest,
-)
-
 from src.editorial_pipeline.secure_pipeline import (
-    SecurePipeline,
     PipelineStatus,
+    SecurePipeline,
 )
 
-
-PARSER_PATH = (
-    "src.editorial_pipeline.secure_pipeline"
-    ".extract_manuscript"
-)
+PARSER_PATH = "src.editorial_pipeline.secure_pipeline.extract_manuscript"
 
 
 @pytest.fixture
@@ -56,15 +49,11 @@ def synthetic_docx(tmp_path):
 
     doc.add_heading("Abstract", level=1)
 
-    doc.add_paragraph(
-        "This study evaluates an analytical method."
-    )
+    doc.add_paragraph("This study evaluates an analytical method.")
 
     doc.add_heading("Materials and Methods", level=1)
 
-    doc.add_paragraph(
-        "An ICP-MS instrument was used."
-    )
+    doc.add_paragraph("An ICP-MS instrument was used.")
 
     doc.save(path)
 
@@ -89,9 +78,7 @@ def test_authorized_demo_pipeline(
     assert result.status == PipelineStatus.COMPLETED
     assert result.manuscript is not None
 
-    assert result.manuscript.title == (
-        "Synthetic analytical study"
-    )
+    assert result.manuscript.title == ("Synthetic analytical study")
 
     assert result.policy_decision.authorized is True
     assert result.errors == []
@@ -180,11 +167,7 @@ def test_authorization_failure_is_fail_closed(
 
     parser = Mock()
 
-    authorization = Mock(
-        side_effect=RuntimeError(
-            "Unexpected authorization error"
-        )
-    )
+    authorization = Mock(side_effect=RuntimeError("Unexpected authorization error"))
 
     monkeypatch.setattr(
         PARSER_PATH,
@@ -192,8 +175,7 @@ def test_authorization_failure_is_fail_closed(
     )
 
     monkeypatch.setattr(
-        "src.editorial_pipeline.secure_pipeline"
-        ".require_authorization",
+        "src.editorial_pipeline.secure_pipeline.require_authorization",
         authorization,
     )
 
@@ -229,9 +211,7 @@ def test_authorized_request_calls_parser(
         ],
     )
 
-    parser = Mock(
-        return_value=manuscript
-    )
+    parser = Mock(return_value=manuscript)
 
     monkeypatch.setattr(
         PARSER_PATH,
@@ -244,9 +224,7 @@ def test_authorized_request_calls_parser(
         journal_config,
     )
 
-    parser.assert_called_once_with(
-        "synthetic.docx"
-    )
+    parser.assert_called_once_with("synthetic.docx")
 
     assert result.status == PipelineStatus.COMPLETED
 
@@ -269,9 +247,7 @@ def test_missing_document(
     assert result.status == PipelineStatus.FAILED
     assert result.manuscript is None
 
-    assert result.errors == [
-        "Document ingestion failed"
-    ]
+    assert result.errors == ["Document ingestion failed"]
 
 
 def test_empty_document(
@@ -294,9 +270,7 @@ def test_empty_document(
     assert result.status == PipelineStatus.FAILED
     assert result.manuscript is None
 
-    assert result.errors == [
-        "No extractable manuscript content"
-    ]
+    assert result.errors == ["No extractable manuscript content"]
 
 
 def test_corrupted_document(
@@ -307,9 +281,7 @@ def test_corrupted_document(
 
     path = tmp_path / "corrupted.docx"
 
-    path.write_bytes(
-        b"Invalid DOCX content"
-    )
+    path.write_bytes(b"Invalid DOCX content")
 
     result = SecurePipeline().run(
         path,
@@ -346,9 +318,7 @@ def test_manuscript_content_not_logged(
         ],
     )
 
-    parser = Mock(
-        return_value=manuscript
-    )
+    parser = Mock(return_value=manuscript)
 
     monkeypatch.setattr(
         PARSER_PATH,
@@ -356,7 +326,6 @@ def test_manuscript_content_not_logged(
     )
 
     with caplog.at_level(logging.INFO):
-
         result = SecurePipeline().run(
             secret_path,
             demo_request,
@@ -379,9 +348,7 @@ def test_sensitive_exception_not_logged(
 
     secret = "CONFIDENTIAL_EXCEPTION_MARKER"
 
-    parser = Mock(
-        side_effect=RuntimeError(secret)
-    )
+    parser = Mock(side_effect=RuntimeError(secret))
 
     monkeypatch.setattr(
         PARSER_PATH,
@@ -389,7 +356,6 @@ def test_sensitive_exception_not_logged(
     )
 
     with caplog.at_level(logging.INFO):
-
         result = SecurePipeline().run(
             "synthetic.docx",
             demo_request,
@@ -416,7 +382,4 @@ def test_demo_mode_disallows_external_transfer(
 
     assert result.status == PipelineStatus.COMPLETED
 
-    assert (
-        result.policy_decision.external_transfer_allowed
-        is False
-    )
+    assert result.policy_decision.external_transfer_allowed is False

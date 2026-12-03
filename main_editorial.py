@@ -1,20 +1,36 @@
 """Supported CLI: deterministic screening only, no external transfer."""
+
 import argparse
 
-from src.editorial_pipeline.privacy_models import (
-    DataClassification, ProcessingMode, ProcessingRequest,
+from src.editorial_pipeline.journal_config import (
+    DEFAULT_CONFIG_PATH,
+    load_journal_config,
 )
-from src.editorial_pipeline.journal_config import DEFAULT_CONFIG_PATH, load_journal_config
+from src.editorial_pipeline.privacy_models import (
+    DataClassification,
+    ProcessingMode,
+    ProcessingRequest,
+)
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description="AI Editorial Suite — deterministic demo")
+    parser = argparse.ArgumentParser(
+        description="AI Editorial Suite — deterministic demo"
+    )
     parser.add_argument("--path", required=True)
     parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
-    parser.add_argument("--classification", choices=["unknown", "synthetic", "public", "confidential"], default="unknown")
-    parser.add_argument("--authorized", action="store_true", help="Confirm authorization for public demo documents")
+    parser.add_argument(
+        "--classification",
+        choices=["unknown", "synthetic", "public", "confidential"],
+        default="unknown",
+    )
+    parser.add_argument(
+        "--authorized",
+        action="store_true",
+        help="Confirm authorization for public demo documents",
+    )
     args = parser.parse_args(argv)
     try:
         config = load_journal_config(args.config)

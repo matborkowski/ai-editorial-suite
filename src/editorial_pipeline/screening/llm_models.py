@@ -3,6 +3,7 @@
 The model is not allowed to assign finding IDs or evidence verification
 statuses. Those are application responsibilities.
 """
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
@@ -11,8 +12,8 @@ from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
     CategoryAssessment,
     Finding,
-    SourceReference,
     Severity,
+    SourceReference,
 )
 
 
@@ -62,11 +63,15 @@ class LLMAssessmentResponse(BaseModel):
         if self.status == AssessmentStatus.ISSUES_DETECTED and not self.findings:
             raise ValueError("Issues detected status requires findings")
 
-        if self.status in {
-            AssessmentStatus.NO_ISSUES_DETECTED,
-            AssessmentStatus.NOT_ASSESSED,
-            AssessmentStatus.NOT_APPLICABLE,
-        } and self.findings:
+        if (
+            self.status
+            in {
+                AssessmentStatus.NO_ISSUES_DETECTED,
+                AssessmentStatus.NOT_ASSESSED,
+                AssessmentStatus.NOT_APPLICABLE,
+            }
+            and self.findings
+        ):
             raise ValueError("Assessment status is incompatible with findings")
 
         return self
@@ -87,7 +92,9 @@ def validate_response_against_context(
         for reference in finding.source_references:
             source = allowed_blocks.get(reference.block_id)
             if source is None:
-                raise ValueError("Source reference points to a block not supplied to the model")
+                raise ValueError(
+                    "Source reference points to a block not supplied to the model"
+                )
             if reference.end_offset > len(source):
                 raise ValueError("Source reference exceeds the supplied block length")
 

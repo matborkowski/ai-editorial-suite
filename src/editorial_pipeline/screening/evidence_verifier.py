@@ -1,6 +1,10 @@
 """Independent verification of source quotations and non-quoting source pointers."""
+
 from src.editorial_pipeline.screening_models import (
-    Evidence, EvidenceStatus, ManuscriptData, ScreeningReport,
+    Evidence,
+    EvidenceStatus,
+    ManuscriptData,
+    ScreeningReport,
 )
 
 
@@ -24,9 +28,13 @@ class EvidenceVerifier:
             and bool(evidence.quote.strip())
             and evidence.quote in source
         )
-        return evidence.model_copy(update={
-            "status": EvidenceStatus.VERIFIED if verified else EvidenceStatus.NOT_FOUND,
-        })
+        return evidence.model_copy(
+            update={
+                "status": EvidenceStatus.VERIFIED
+                if verified
+                else EvidenceStatus.NOT_FOUND,
+            }
+        )
 
     def verify_report(self, report: ScreeningReport) -> ScreeningReport:
         if report.manuscript_id != self.manuscript_id:
@@ -50,13 +58,17 @@ class EvidenceVerifier:
                     )
                     if not verified:
                         invalid_source_references += 1
-                    verified_references.append(reference.model_copy(update={
-                        "status": (
-                            EvidenceStatus.VERIFIED
-                            if verified
-                            else EvidenceStatus.NOT_FOUND
+                    verified_references.append(
+                        reference.model_copy(
+                            update={
+                                "status": (
+                                    EvidenceStatus.VERIFIED
+                                    if verified
+                                    else EvidenceStatus.NOT_FOUND
+                                )
+                            }
                         )
-                    }))
+                    )
                 finding.source_references = verified_references
 
         limitations = [

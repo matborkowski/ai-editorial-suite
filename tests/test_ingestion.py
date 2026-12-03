@@ -1,4 +1,5 @@
 import json
+
 import pytest
 from docx import Document
 
@@ -24,15 +25,30 @@ def test_cli_synthetic_demo(document_path, capsys):
     assert report["assessment_statuses"]["methodology"] == "not_assessed"
 
 
-@pytest.mark.parametrize("args", [[], ["--classification", "confidential", "--authorized"], ["--classification", "public"]])
+@pytest.mark.parametrize(
+    "args",
+    [
+        [],
+        ["--classification", "confidential", "--authorized"],
+        ["--classification", "public"],
+    ],
+)
 def test_cli_denies_unauthorized_documents(args, monkeypatch, capsys):
     from unittest.mock import Mock
+
     extract = Mock(side_effect=AssertionError("Parser must not run"))
-    monkeypatch.setattr("src.editorial_pipeline.secure_pipeline.extract_manuscript", extract)
+    monkeypatch.setattr(
+        "src.editorial_pipeline.secure_pipeline.extract_manuscript", extract
+    )
     assert main(["--path", "private.docx", *args]) == 2
     extract.assert_not_called()
     assert "private.docx" not in capsys.readouterr().out
 
 
 def test_cli_public_authorized_demo(document_path):
-    assert main(["--path", str(document_path), "--classification", "public", "--authorized"]) == 0
+    assert (
+        main(
+            ["--path", str(document_path), "--classification", "public", "--authorized"]
+        )
+        == 0
+    )

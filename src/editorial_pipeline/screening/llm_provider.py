@@ -1,4 +1,5 @@
 """Provider-neutral LLM interface and a network-free fake implementation."""
+
 from typing import Protocol, runtime_checkable
 
 from src.editorial_pipeline.screening.context_builder import AssessmentContext

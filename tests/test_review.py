@@ -1,13 +1,18 @@
-import pytest
 from unittest.mock import Mock
+
+import pytest
 
 from src.editorial_pipeline.pipeline import PipelineContext, PipelineRunner
 from src.editorial_pipeline.steps.ingestion import IngestionStep
+from src.editorial_pipeline.steps.language_correction import (
+    LanguageCorrectionStep,
+    correct_section,
+)
 from src.editorial_pipeline.steps.persist import PersistStep
 from src.editorial_pipeline.steps.pre_desk_review import PreDeskReviewStep
-from src.editorial_pipeline.steps.language_correction import LanguageCorrectionStep, correct_section
-from src.editorial_pipeline.steps.reviewer_recommendation import ReviewerRecommendationStep
-
+from src.editorial_pipeline.steps.reviewer_recommendation import (
+    ReviewerRecommendationStep,
+)
 
 LEGACY_STEPS = [
     PreDeskReviewStep,

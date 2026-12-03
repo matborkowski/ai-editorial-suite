@@ -1,4 +1,3 @@
-
 import pytest
 from docx import Document
 
@@ -6,15 +5,12 @@ from src.editorial_pipeline.screening_models import (
     BlockType,
     TextBlock,
 )
-
 from src.ingestion.block_classifier import (
     classify_paragraph,
 )
-
 from src.ingestion.docx_parser_v2 import (
     extract_manuscript,
 )
-
 
 # --- BACKWARD COMPATIBILITY ---
 
@@ -154,10 +150,13 @@ def test_paragraph_classification(
     expected,
 ):
 
-    assert classify_paragraph(
-        text,
-        style,
-    ) == expected
+    assert (
+        classify_paragraph(
+            text,
+            style,
+        )
+        == expected
+    )
 
 
 # --- EXPLICIT CLASSIFICATION ---
@@ -202,15 +201,11 @@ def classified_document(tmp_path):
 
     doc.add_heading("Abstract", level=1)
 
-    doc.add_paragraph(
-        "This study evaluates an analytical method."
-    )
+    doc.add_paragraph("This study evaluates an analytical method.")
 
     doc.add_heading("Results", level=1)
 
-    doc.add_paragraph(
-        "Table 1 shows the analytical results."
-    )
+    doc.add_paragraph("Table 1 shows the analytical results.")
 
     doc.add_paragraph(
         "Table 1. Validation results",
@@ -230,9 +225,7 @@ def classified_document(tmp_path):
         style="Caption",
     )
 
-    doc.add_paragraph(
-        "Figure 1 presents the calibration curve."
-    )
+    doc.add_paragraph("Figure 1 presents the calibration curve.")
 
     doc.add_heading(
         "Additional observations",
@@ -248,9 +241,7 @@ def test_document_block_order(
     classified_document,
 ):
 
-    manuscript = extract_manuscript(
-        classified_document
-    )
+    manuscript = extract_manuscript(classified_document)
 
     expected = [
         BlockType.TITLE,
@@ -265,10 +256,7 @@ def test_document_block_order(
         BlockType.HEADING,
     ]
 
-    actual = [
-        block.block_type
-        for block in manuscript.text_blocks
-    ]
+    actual = [block.block_type for block in manuscript.text_blocks]
 
     assert actual == expected
 
@@ -277,9 +265,7 @@ def test_table_caption_section(
     classified_document,
 ):
 
-    manuscript = extract_manuscript(
-        classified_document
-    )
+    manuscript = extract_manuscript(classified_document)
 
     caption = next(
         block
@@ -294,14 +280,10 @@ def test_table_content_preserved(
     classified_document,
 ):
 
-    manuscript = extract_manuscript(
-        classified_document
-    )
+    manuscript = extract_manuscript(classified_document)
 
     table = next(
-        block
-        for block in manuscript.text_blocks
-        if block.block_type == BlockType.TABLE
+        block for block in manuscript.text_blocks if block.block_type == BlockType.TABLE
     )
 
     assert "Recovery" in table.text
@@ -313,13 +295,10 @@ def test_full_text_preserved(
     classified_document,
 ):
 
-    manuscript = extract_manuscript(
-        classified_document
-    )
+    manuscript = extract_manuscript(classified_document)
 
     assert manuscript.full_text == "\n".join(
-        block.text
-        for block in manuscript.text_blocks
+        block.text for block in manuscript.text_blocks
     )
 
 
@@ -331,9 +310,7 @@ def test_caption_not_inferred_as_title(
 
     doc = Document()
 
-    doc.add_paragraph(
-        "Table 1. Experimental results"
-    )
+    doc.add_paragraph("Table 1. Experimental results")
 
     doc.add_heading(
         "Actual manuscript title",
@@ -346,10 +323,7 @@ def test_caption_not_inferred_as_title(
 
     assert manuscript.title == "Actual manuscript title"
 
-    assert (
-        manuscript.text_blocks[0].block_type
-        == BlockType.TABLE_CAPTION
-    )
+    assert manuscript.text_blocks[0].block_type == BlockType.TABLE_CAPTION
 
 
 def test_block_type_serialization():

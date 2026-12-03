@@ -1,8 +1,6 @@
-
 import re
 
 from src.editorial_pipeline.screening_models import BlockType
-
 
 TABLE_CAPTION_PATTERN = re.compile(
     r"^\s*Table\s+(?P<number>[1-9]\d*)"
@@ -50,7 +48,6 @@ def classify_paragraph(
     # Explicit caption styles provide additional evidence.
 
     if "caption" in style:
-
         if TABLE_LABEL_PATTERN.match(text):
             return BlockType.TABLE_CAPTION
 

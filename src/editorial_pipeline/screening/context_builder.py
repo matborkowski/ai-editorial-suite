@@ -4,6 +4,7 @@ This module performs no network access and never expands the selection to
 ManuscriptData.full_text. It preserves source block identifiers for evidence
 traceability.
 """
+
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.editorial_pipeline.screening_models import (
@@ -12,18 +13,19 @@ from src.editorial_pipeline.screening_models import (
     TextBlock,
 )
 
-
-METHODOLOGY_SECTIONS = frozenset({
-    "abstract",
-    "introduction",
-    "background",
-    "materials",
-    "methods",
-    "results",
-    "discussion",
-    "results_and_discussion",
-    "conclusion",
-})
+METHODOLOGY_SECTIONS = frozenset(
+    {
+        "abstract",
+        "introduction",
+        "background",
+        "materials",
+        "methods",
+        "results",
+        "discussion",
+        "results_and_discussion",
+        "conclusion",
+    }
+)
 
 
 class AssessmentContext(BaseModel):

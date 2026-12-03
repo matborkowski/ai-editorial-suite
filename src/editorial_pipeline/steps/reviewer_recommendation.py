@@ -1,4 +1,5 @@
 """Retired legacy step. Reviewer matching is outside the current MVP scope."""
+
 from src.editorial_pipeline.pipeline import PipelineStep
 
 

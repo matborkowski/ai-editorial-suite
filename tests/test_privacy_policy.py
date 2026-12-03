@@ -1,24 +1,20 @@
-
 from itertools import product
 
 import pytest
 from pydantic import ValidationError
 
-from src.editorial_pipeline.screening_models import JournalConfig
-
 from src.editorial_pipeline.privacy_models import (
     DataClassification,
+    PolicyViolation,
     ProcessingMode,
     ProcessingRequest,
-    PolicyViolation,
 )
-
 from src.editorial_pipeline.privacy_policy import (
     PrivacyPolicyError,
     evaluate_policy,
     require_authorization,
 )
-
+from src.editorial_pipeline.screening_models import JournalConfig
 
 # --- EXHAUSTIVE POLICY MATRIX ---
 
@@ -82,16 +78,10 @@ def test_policy_matrix(
         )
 
     if mode == ProcessingMode.DEMO:
-        expected = classification in (
-            eligible_data
-            - {DataClassification.CONFIDENTIAL}
-        )
+        expected = classification in (eligible_data - {DataClassification.CONFIDENTIAL})
 
     elif mode == ProcessingMode.LOCAL:
-        expected = (
-            classification in eligible_data
-            and local_ai_allowed
-        )
+        expected = classification in eligible_data and local_ai_allowed
 
     else:
         expected = (
@@ -129,10 +119,7 @@ def test_default_request_is_denied():
     assert decision.authorized is False
     assert decision.external_transfer_allowed is False
 
-    assert (
-        PolicyViolation.UNKNOWN_CLASSIFICATION
-        in decision.violations
-    )
+    assert PolicyViolation.UNKNOWN_CLASSIFICATION in decision.violations
 
 
 def test_default_journal_permissions():
@@ -162,10 +149,7 @@ def test_confidential_demo_is_denied():
 
     assert decision.authorized is False
 
-    assert (
-        PolicyViolation.CONFIDENTIAL_DEMO
-        in decision.violations
-    )
+    assert PolicyViolation.CONFIDENTIAL_DEMO in decision.violations
 
 
 def test_confidential_api_multiple_violations():
@@ -202,9 +186,7 @@ def test_local_ai_not_allowed():
 
     decision = evaluate_policy(request, config)
 
-    assert decision.violations == (
-        PolicyViolation.LOCAL_AI_NOT_ALLOWED,
-    )
+    assert decision.violations == (PolicyViolation.LOCAL_AI_NOT_ALLOWED,)
 
 
 def test_unknown_classification_with_all_permissions():
@@ -226,10 +208,7 @@ def test_unknown_classification_with_all_permissions():
     assert decision.authorized is False
     assert decision.external_transfer_allowed is False
 
-    assert (
-        PolicyViolation.UNKNOWN_CLASSIFICATION
-        in decision.violations
-    )
+    assert PolicyViolation.UNKNOWN_CLASSIFICATION in decision.violations
 
 
 # --- ENFORCEMENT ---

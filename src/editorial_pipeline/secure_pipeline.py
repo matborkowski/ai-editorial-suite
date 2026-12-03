@@ -1,4 +1,3 @@
-
 import logging
 from enum import Enum
 from pathlib import Path
@@ -6,25 +5,21 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
-from src.editorial_pipeline.screening_models import (
-    JournalConfig,
-    ManuscriptData,
-)
-
 from src.editorial_pipeline.privacy_models import (
-    ProcessingRequest,
     PolicyDecision,
+    ProcessingRequest,
 )
-
 from src.editorial_pipeline.privacy_policy import (
     PrivacyPolicyError,
     require_authorization,
 )
-
+from src.editorial_pipeline.screening_models import (
+    JournalConfig,
+    ManuscriptData,
+)
 from src.ingestion.docx_parser_v2 import (
     extract_manuscript,
 )
-
 
 log = logging.getLogger(__name__)
 
@@ -78,7 +73,6 @@ class SecurePipeline:
             )
 
         except PrivacyPolicyError as exc:
-
             log.warning(
                 "Pipeline denied: run_id=%s",
                 run_id,
@@ -92,7 +86,6 @@ class SecurePipeline:
             )
 
         except Exception:
-
             log.error(
                 "Authorization evaluation failed: run_id=%s",
                 run_id,
@@ -107,12 +100,9 @@ class SecurePipeline:
         # --- AUTHORIZED DOCUMENT INGESTION ---
 
         try:
-            manuscript = extract_manuscript(
-                manuscript_path
-            )
+            manuscript = extract_manuscript(manuscript_path)
 
         except Exception:
-
             log.error(
                 "Document ingestion failed: run_id=%s",
                 run_id,
@@ -128,7 +118,6 @@ class SecurePipeline:
         # --- EMPTY DOCUMENT VALIDATION ---
 
         if not manuscript.text_blocks:
-
             log.warning(
                 "No extractable content: run_id=%s",
                 run_id,

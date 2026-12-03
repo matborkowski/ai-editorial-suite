@@ -1,49 +1,44 @@
-
 import logging
 from pathlib import Path
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from src.editorial_pipeline.privacy_models import (
+    ProcessingRequest,
+)
+from src.editorial_pipeline.screening.deterministic_engine import (
+    DeterministicScreeningEngine,
+)
+from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
     JournalConfig,
     ScreeningReport,
 )
-
-from src.editorial_pipeline.privacy_models import (
-    ProcessingRequest,
-)
-
 from src.editorial_pipeline.secure_pipeline import (
     PipelineResult,
     PipelineStatus,
     SecurePipeline,
 )
 
-from src.editorial_pipeline.screening.deterministic_engine import (
-    DeterministicScreeningEngine,
-)
-
-
-from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
-
-
 log = logging.getLogger(__name__)
 
 
 class ScreeningSummary(BaseModel):
     """Allowlisted aggregate output; not a manuscript report or export."""
+
     model_config = ConfigDict(extra="forbid", frozen=True)
 
     status: PipelineStatus
     total_findings: int = Field(ge=0)
     human_verification_required: bool = True
-    assessment_statuses: dict[AssessmentCategory, AssessmentStatus] = Field(default_factory=dict)
+    assessment_statuses: dict[AssessmentCategory, AssessmentStatus] = Field(
+        default_factory=dict
+    )
 
 
 class ScreeningPipelineResult(BaseModel):
-
     ingestion: PipelineResult
     status: PipelineStatus
 
@@ -55,14 +50,13 @@ class ScreeningPipelineResult(BaseModel):
         return ScreeningSummary(
             status=self.status,
             total_findings=report.total_findings if report is not None else 0,
-            assessment_statuses={
-                a.category: a.status for a in report.assessments
-            } if report is not None else {},
+            assessment_statuses={a.category: a.status for a in report.assessments}
+            if report is not None
+            else {},
         )
 
 
 class ScreeningPipeline:
-
     """
     Authorization-controlled deterministic screening.
 
@@ -83,7 +77,6 @@ class ScreeningPipeline:
         )
 
         if ingestion.status != PipelineStatus.COMPLETED:
-
             return ScreeningPipelineResult(
                 ingestion=ingestion,
                 status=ingestion.status,
@@ -94,7 +87,6 @@ class ScreeningPipeline:
             or ingestion.policy_decision is None
             or not ingestion.policy_decision.authorized
         ):
-
             return ScreeningPipelineResult(
                 ingestion=ingestion,
                 status=PipelineStatus.FAILED,
@@ -102,14 +94,12 @@ class ScreeningPipeline:
             )
 
         try:
-
             report = DeterministicScreeningEngine().run(
                 ingestion.manuscript,
                 config,
             )
 
         except Exception:
-
             log.error(
                 "Deterministic screening failed: run_id=%s",
                 ingestion.run_id,

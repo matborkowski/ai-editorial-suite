@@ -1,6 +1,9 @@
-
 import pytest
 
+from src.editorial_pipeline.screening.consistency import (
+    check_consistency,
+    extract_reference_numbers,
+)
 from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
     BlockType,
@@ -9,18 +12,11 @@ from src.editorial_pipeline.screening_models import (
     TextBlock,
 )
 
-from src.editorial_pipeline.screening.consistency import (
-    check_consistency,
-    extract_reference_numbers,
-)
-
 
 @pytest.fixture
 def config():
 
-    return JournalConfig(
-        journal_name="Example Journal"
-    )
+    return JournalConfig(journal_name="Example Journal")
 
 
 def create_manuscript(items):
@@ -32,27 +28,21 @@ def create_manuscript(items):
             block_type=block_type,
             section="results",
         )
-        for index, (block_type, text)
-        in enumerate(items, start=1)
+        for index, (block_type, text) in enumerate(items, start=1)
     ]
 
     return ManuscriptData(
         manuscript_id="MS-001",
         title="Synthetic analytical study",
         text_blocks=blocks,
-        full_text="\n".join(
-            block.text for block in blocks
-        ),
+        full_text="\n".join(block.text for block in blocks),
         source_format="docx",
     )
 
 
 def finding_ids(assessment):
 
-    return {
-        finding.finding_id
-        for finding in assessment.findings
-    }
+    return {finding.finding_id for finding in assessment.findings}
 
 
 P = BlockType.PARAGRAPH
@@ -87,9 +77,7 @@ def test_extract_reference_numbers(
     expected,
 ):
 
-    assert extract_reference_numbers(
-        sequence
-    ) == expected
+    assert extract_reference_numbers(sequence) == expected
 
 
 # --- CORRECT STRUCTURE ---
@@ -97,20 +85,20 @@ def test_extract_reference_numbers(
 
 def test_consistent_manuscript(config):
 
-    manuscript = create_manuscript([
-        (P, "Results are shown in Table 1 and Fig. 1."),
-        (T, "Table 1. Validation results."),
-        (F, "Figure 1. Calibration curve."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "Results are shown in Table 1 and Fig. 1."),
+            (T, "Table 1. Validation results."),
+            (F, "Figure 1. Calibration curve."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
         config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.NO_ISSUES_DETECTED
-    )
+    assert assessment.status == (AssessmentStatus.NO_ISSUES_DETECTED)
 
     assert assessment.findings == []
 
@@ -131,20 +119,11 @@ def test_grouped_table_references(
     reference,
 ):
 
-    numbers = (
-        [1, 2]
-        if reference == "Tables 1 and 2"
-        else [1, 2, 3]
-    )
+    numbers = [1, 2] if reference == "Tables 1 and 2" else [1, 2, 3]
 
-    items = [
-        (P, f"Results are shown in {reference}.")
-    ]
+    items = [(P, f"Results are shown in {reference}.")]
 
-    items.extend([
-        (T, f"Table {number}. Results.")
-        for number in numbers
-    ])
+    items.extend([(T, f"Table {number}. Results.") for number in numbers])
 
     manuscript = create_manuscript(items)
 
@@ -176,10 +155,7 @@ def test_figure_reference_formats(
     ]
 
     if reference.startswith(("Figures", "Figs")):
-
-        items.append(
-            (F, "Figure 2. Additional results.")
-        )
+        items.append((F, "Figure 2. Additional results."))
 
     manuscript = create_manuscript(items)
 
@@ -196,11 +172,13 @@ def test_figure_reference_formats(
 
 def test_duplicate_table_number(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Recovery."),
-        (T, "Table 1. Precision."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Recovery."),
+            (T, "Table 1. Precision."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -212,11 +190,13 @@ def test_duplicate_table_number(config):
 
 def test_duplicate_figure_number(config):
 
-    manuscript = create_manuscript([
-        (P, "See Figure 1."),
-        (F, "Figure 1. Chromatogram."),
-        (F, "Figure 1. Calibration curve."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Figure 1."),
+            (F, "Figure 1. Chromatogram."),
+            (F, "Figure 1. Calibration curve."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -231,11 +211,13 @@ def test_duplicate_figure_number(config):
 
 def test_table_numbering_gap(config):
 
-    manuscript = create_manuscript([
-        (P, "See Tables 1 and 3."),
-        (T, "Table 1. Recovery."),
-        (T, "Table 3. Precision."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Tables 1 and 3."),
+            (T, "Table 1. Recovery."),
+            (T, "Table 3. Precision."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -247,11 +229,13 @@ def test_table_numbering_gap(config):
 
 def test_figure_numbering_gap(config):
 
-    manuscript = create_manuscript([
-        (P, "See Figures 1 and 3."),
-        (F, "Figure 1. Chromatogram."),
-        (F, "Figure 3. Calibration curve."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Figures 1 and 3."),
+            (F, "Figure 1. Chromatogram."),
+            (F, "Figure 3. Calibration curve."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -266,9 +250,11 @@ def test_figure_numbering_gap(config):
 
 def test_table_reference_without_caption(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -280,9 +266,11 @@ def test_table_reference_without_caption(config):
 
 def test_figure_reference_without_caption(config):
 
-    manuscript = create_manuscript([
-        (P, "See Fig. 2."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Fig. 2."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -297,9 +285,11 @@ def test_figure_reference_without_caption(config):
 
 def test_table_caption_without_reference(config):
 
-    manuscript = create_manuscript([
-        (T, "Table 1. Results."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (T, "Table 1. Results."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -311,9 +301,11 @@ def test_table_caption_without_reference(config):
 
 def test_figure_caption_without_reference(config):
 
-    manuscript = create_manuscript([
-        (F, "Figure 1. Results."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (F, "Figure 1. Results."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -325,18 +317,18 @@ def test_figure_caption_without_reference(config):
 
 def test_caption_is_not_its_own_reference(config):
 
-    manuscript = create_manuscript([
-        (T, "Table 1. Results."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (T, "Table 1. Results."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
         config,
     )
 
-    assert finding_ids(assessment) == {
-        "CONS-007-1"
-    }
+    assert finding_ids(assessment) == {"CONS-007-1"}
 
 
 # --- EXCLUDED CONTENT ---
@@ -344,11 +336,13 @@ def test_caption_is_not_its_own_reference(config):
 
 def test_bibliography_excluded(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Results."),
-        (P, "Reference discussing Figure 9."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Results."),
+            (P, "Reference discussing Figure 9."),
+        ]
+    )
 
     manuscript.text_blocks[-1].section = "references"
 
@@ -362,15 +356,15 @@ def test_bibliography_excluded(config):
 
 def test_supplementary_section_excluded(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Results."),
-        (P, "See Figure 9."),
-    ])
-
-    manuscript.text_blocks[-1].section = (
-        "supplementary_materials"
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Results."),
+            (P, "See Figure 9."),
+        ]
     )
+
+    manuscript.text_blocks[-1].section = "supplementary_materials"
 
     assessment = check_consistency(
         manuscript,
@@ -382,11 +376,13 @@ def test_supplementary_section_excluded(config):
 
 def test_table_content_not_treated_as_reference(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Results."),
-        (BlockType.TABLE, "Figure 9 | 99%"),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Results."),
+            (BlockType.TABLE, "Figure 9 | 99%"),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -401,9 +397,11 @@ def test_table_content_not_treated_as_reference(config):
 
 def test_evidence_identifiers(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 2."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 2."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -412,20 +410,18 @@ def test_evidence_identifiers(config):
 
     finding = assessment.findings[0]
 
-    assert finding.evidence[0].block_id == (
-        "BLOCK-0001"
-    )
+    assert finding.evidence[0].block_id == ("BLOCK-0001")
 
-    assert finding.evidence[0].quote == (
-        "See Table 2."
-    )
+    assert finding.evidence[0].quote == ("See Table 2.")
 
 
 def test_repeated_reference_evidence_deduplicated(config):
 
-    manuscript = create_manuscript([
-        (P, "Table 1 is discussed in Table 1."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "Table 1 is discussed in Table 1."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -439,11 +435,13 @@ def test_repeated_reference_evidence_deduplicated(config):
 
 def test_duplicate_caption_evidence(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Recovery."),
-        (T, "Table 1. Precision."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Recovery."),
+            (T, "Table 1. Precision."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
@@ -451,9 +449,7 @@ def test_duplicate_caption_evidence(config):
     )
 
     finding = next(
-        finding
-        for finding in assessment.findings
-        if finding.finding_id == "CONS-001-1"
+        finding for finding in assessment.findings if finding.finding_id == "CONS-001-1"
     )
 
     assert len(finding.evidence) == 2
@@ -471,69 +467,64 @@ def test_empty_manuscript(config):
         config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert assessment.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
 
 def test_unclassified_blocks(config):
 
-    manuscript = create_manuscript([
-        (BlockType.UNKNOWN, "See Table 1."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (BlockType.UNKNOWN, "See Table 1."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
         config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert assessment.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
     assert assessment.findings == []
 
 
 def test_extraction_warning(config):
 
-    manuscript = create_manuscript([
-        (P, "See Table 1."),
-        (T, "Table 1. Results."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Table 1."),
+            (T, "Table 1. Results."),
+        ]
+    )
 
-    manuscript.extraction_warnings = [
-        "Image content not assessed"
-    ]
+    manuscript.extraction_warnings = ["Image content not assessed"]
 
     assessment = check_consistency(
         manuscript,
         config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert assessment.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
 
 def test_unique_finding_ids(config):
 
-    manuscript = create_manuscript([
-        (P, "See Tables 1–3 and Figures 1–3."),
-        (T, "Table 1. Results."),
-        (T, "Table 3. Results."),
-        (T, "Table 3. Additional results."),
-        (F, "Figure 1. Results."),
-        (F, "Figure 3. Results."),
-    ])
+    manuscript = create_manuscript(
+        [
+            (P, "See Tables 1–3 and Figures 1–3."),
+            (T, "Table 1. Results."),
+            (T, "Table 3. Results."),
+            (T, "Table 3. Additional results."),
+            (F, "Figure 1. Results."),
+            (F, "Figure 3. Results."),
+        ]
+    )
 
     assessment = check_consistency(
         manuscript,
         config,
     )
 
-    ids = [
-        finding.finding_id
-        for finding in assessment.findings
-    ]
+    ids = [finding.finding_id for finding in assessment.findings]
 
     assert len(ids) == len(set(ids))

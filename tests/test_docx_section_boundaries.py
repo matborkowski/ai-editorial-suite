@@ -1,9 +1,10 @@
 """Regression tests for section boundaries and methodology data minimization."""
+
+import pytest
 from docx import Document
 from docx.enum.style import WD_STYLE_TYPE
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
-import pytest
 
 from src.editorial_pipeline.screening.context_builder import build_methodology_context
 from src.editorial_pipeline.screening_models import BlockType
@@ -44,7 +45,9 @@ def test_unknown_main_section_ends_keywords(inline, tmp_path):
     assert manuscript.sections["methods"] == "Known method text."
     assert "Unclassified design text." in manuscript.full_text
     assert "Unclassified design text." not in context_text(manuscript)
-    assert any("Unrecognized or ambiguous section" in w for w in manuscript.extraction_warnings)
+    assert any(
+        "Unrecognized or ambiguous section" in w for w in manuscript.extraction_warnings
+    )
 
 
 def test_unknown_main_section_excludes_its_table_and_descendants(tmp_path):
@@ -62,7 +65,12 @@ def test_unknown_main_section_excludes_its_table_and_descendants(tmp_path):
     manuscript = parse(doc, tmp_path)
     assert manuscript.sections["methods"] == "Known methods."
     assert manuscript.sections["results"] == "Known results."
-    expected = {"Other information", "Excluded body.", "Excluded table", "Excluded nested body."}
+    expected = {
+        "Other information",
+        "Excluded body.",
+        "Excluded table",
+        "Excluded nested body.",
+    }
     for block in manuscript.text_blocks:
         if block.text in expected:
             assert block.section is None
@@ -140,10 +148,15 @@ def test_custom_outline_levels_are_respected(style_based, tmp_path):
     assert manuscript.text_blocks[-1].section is None
 
 
-@pytest.mark.parametrize("heading", [
-    "Author Contributions", "Data Availability Statement",
-    "Declaration of Competing Interest", "Ethics Statement",
-])
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Author Contributions",
+        "Data Availability Statement",
+        "Declaration of Competing Interest",
+        "Ethics Statement",
+    ],
+)
 def test_known_administrative_subsection_excluded(heading, tmp_path):
     doc = with_title()
     doc.add_heading("Conclusion", level=1)

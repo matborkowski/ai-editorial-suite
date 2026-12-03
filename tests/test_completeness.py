@@ -1,17 +1,15 @@
-
 import pytest
-
-from src.editorial_pipeline.screening_models import (
-    AssessmentStatus,
-    JournalConfig,
-    ManuscriptData,
-    TextBlock,
-)
 
 from src.editorial_pipeline.screening.completeness import (
     check_completeness,
     count_words,
     normalize_required_section,
+)
+from src.editorial_pipeline.screening_models import (
+    AssessmentStatus,
+    JournalConfig,
+    ManuscriptData,
+    TextBlock,
 )
 
 
@@ -35,9 +33,7 @@ def journal_config():
 @pytest.fixture
 def complete_manuscript():
 
-    abstract = (
-        "This study evaluates a new analytical method."
-    )
+    abstract = "This study evaluates a new analytical method."
 
     return ManuscriptData(
         manuscript_id="MS-001",
@@ -66,10 +62,7 @@ def complete_manuscript():
 
 def finding_ids(assessment):
 
-    return {
-        finding.finding_id
-        for finding in assessment.findings
-    }
+    return {finding.finding_id for finding in assessment.findings}
 
 
 # --- WORD COUNT ---
@@ -123,9 +116,7 @@ def test_complete_manuscript(
         journal_config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.NO_ISSUES_DETECTED
-    )
+    assert assessment.status == (AssessmentStatus.NO_ISSUES_DETECTED)
 
     assert assessment.findings == []
 
@@ -265,10 +256,7 @@ def test_missing_required_section(
         journal_config,
     )
 
-    assert (
-        "COMP-006-METHODS"
-        in finding_ids(assessment)
-    )
+    assert "COMP-006-METHODS" in finding_ids(assessment)
 
 
 def test_empty_required_section(
@@ -283,10 +271,7 @@ def test_empty_required_section(
         journal_config,
     )
 
-    assert (
-        "COMP-007-METHODS"
-        in finding_ids(assessment)
-    )
+    assert "COMP-007-METHODS" in finding_ids(assessment)
 
 
 def test_combined_results_and_discussion(
@@ -297,9 +282,9 @@ def test_combined_results_and_discussion(
     del complete_manuscript.sections["results"]
     del complete_manuscript.sections["discussion"]
 
-    complete_manuscript.sections[
-        "results_and_discussion"
-    ] = "Combined results and discussion."
+    complete_manuscript.sections["results_and_discussion"] = (
+        "Combined results and discussion."
+    )
 
     assessment = check_completeness(
         complete_manuscript,
@@ -316,10 +301,12 @@ def test_duplicate_required_sections(
 
     del complete_manuscript.sections["methods"]
 
-    journal_config = JournalConfig.model_validate({
-        **journal_config.model_dump(),
-        "required_sections": ["methods", "Materials and Methods", "methods"],
-    })
+    journal_config = JournalConfig.model_validate(
+        {
+            **journal_config.model_dump(),
+            "required_sections": ["methods", "Materials and Methods", "methods"],
+        }
+    )
 
     assessment = check_completeness(
         complete_manuscript,
@@ -337,9 +324,7 @@ def test_extraction_warning(
     journal_config,
 ):
 
-    complete_manuscript.extraction_warnings = [
-        "Merged table cells detected"
-    ]
+    complete_manuscript.extraction_warnings = ["Merged table cells detected"]
 
     assessment = check_completeness(
         complete_manuscript,
@@ -348,9 +333,7 @@ def test_extraction_warning(
 
     assert "COMP-008-001" in finding_ids(assessment)
 
-    assert assessment.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert assessment.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
 
 def test_duplicate_extraction_warnings(
@@ -382,9 +365,7 @@ def test_empty_manuscript(journal_config):
         journal_config,
     )
 
-    assert assessment.status == (
-        AssessmentStatus.INSUFFICIENT_INFORMATION
-    )
+    assert assessment.status == (AssessmentStatus.INSUFFICIENT_INFORMATION)
 
     assert assessment.findings == []
 
@@ -402,9 +383,7 @@ def test_assessed_block_identifiers(
         journal_config,
     )
 
-    assert assessment.assessed_block_ids == [
-        "BLOCK-001"
-    ]
+    assert assessment.assessed_block_ids == ["BLOCK-001"]
 
 
 def test_abstract_finding_evidence(
@@ -412,9 +391,12 @@ def test_abstract_finding_evidence(
     journal_config,
 ):
 
-    journal_config = JournalConfig.model_validate({
-        **journal_config.model_dump(), "min_abstract_words": 10,
-    })
+    journal_config = JournalConfig.model_validate(
+        {
+            **journal_config.model_dump(),
+            "min_abstract_words": 10,
+        }
+    )
 
     assessment = check_completeness(
         complete_manuscript,
@@ -422,20 +404,14 @@ def test_abstract_finding_evidence(
     )
 
     finding = next(
-        finding
-        for finding in assessment.findings
-        if finding.finding_id == "COMP-003"
+        finding for finding in assessment.findings if finding.finding_id == "COMP-003"
     )
 
     assert finding.evidence
 
-    assert finding.evidence[0].block_id == (
-        "BLOCK-001"
-    )
+    assert finding.evidence[0].block_id == ("BLOCK-001")
 
-    assert finding.evidence[0].quote == (
-        complete_manuscript.text_blocks[0].text
-    )
+    assert finding.evidence[0].quote == (complete_manuscript.text_blocks[0].text)
 
 
 def test_unique_finding_identifiers(
@@ -450,9 +426,6 @@ def test_unique_finding_identifiers(
         journal_config,
     )
 
-    identifiers = [
-        finding.finding_id
-        for finding in assessment.findings
-    ]
+    identifiers = [finding.finding_id for finding in assessment.findings]
 
     assert len(identifiers) == len(set(identifiers))

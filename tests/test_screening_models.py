@@ -1,4 +1,3 @@
-
 import json
 
 import pytest
@@ -6,16 +5,16 @@ from pydantic import ValidationError
 
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
-    Severity,
-    EvidenceStatus,
-    TextBlock,
-    Evidence,
-    Finding,
     AssessmentStatus,
-    ManuscriptData,
     CategoryAssessment,
-    ScreeningReport,
+    Evidence,
+    EvidenceStatus,
+    Finding,
     JournalConfig,
+    ManuscriptData,
+    ScreeningReport,
+    Severity,
+    TextBlock,
 )
 
 
@@ -242,9 +241,7 @@ def test_issues_detected_without_findings():
         "not_applicable",
     ],
 )
-def test_incompatible_assessment_status(
-    valid_finding_data, status
-):
+def test_incompatible_assessment_status(valid_finding_data, status):
     finding = Finding(**valid_finding_data)
 
     with pytest.raises(ValidationError):

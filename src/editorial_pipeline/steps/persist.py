@@ -1,4 +1,5 @@
 """Retired legacy step. Controlled report persistence is not implemented."""
+
 from src.editorial_pipeline.pipeline import PipelineStep
 
 

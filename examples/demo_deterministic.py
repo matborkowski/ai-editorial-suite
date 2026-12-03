@@ -1,19 +1,15 @@
-
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from docx import Document
 
 from src.editorial_pipeline.journal_config import load_journal_config
-
 from src.editorial_pipeline.privacy_models import (
     ProcessingRequest,
 )
-
 from src.editorial_pipeline.screening_pipeline import (
     ScreeningPipeline,
 )
-
 from src.editorial_pipeline.secure_pipeline import (
     PipelineStatus,
 )
@@ -41,9 +37,7 @@ def create_synthetic_manuscript(path: Path):
         "for routine pharmaceutical analysis."
     )
 
-    doc.add_paragraph(
-        "Keywords: ICP-MS; palladium; validation; ICP-MS"
-    )
+    doc.add_paragraph("Keywords: ICP-MS; palladium; validation; ICP-MS")
 
     # --- INTRODUCTION ---
 
@@ -72,10 +66,7 @@ def create_synthetic_manuscript(path: Path):
         "based on these measurements."
     )
 
-    doc.add_paragraph(
-        "Statistical differences were evaluated using "
-        "Student's t-test."
-    )
+    doc.add_paragraph("Statistical differences were evaluated using Student's t-test.")
 
     # --- RESULTS ---
 
@@ -164,66 +155,43 @@ def print_report(report):
 
     print(f"\nTotal findings: {report.total_findings}")
 
-    print(
-        "Human verification required: "
-        f"{report.human_verification_required}"
-    )
+    print(f"Human verification required: {report.human_verification_required}")
 
     for assessment in report.assessments:
-
         print("\n" + "-" * 70)
 
-        print(
-            f"CATEGORY: "
-            f"{assessment.category.value.upper()}"
-        )
+        print(f"CATEGORY: {assessment.category.value.upper()}")
 
-        print(
-            f"STATUS: "
-            f"{assessment.status.value.upper()}"
-        )
+        print(f"STATUS: {assessment.status.value.upper()}")
 
         print(f"SUMMARY: {assessment.summary}")
 
         for finding in assessment.findings:
-
-            print(
-                f"\n[{finding.severity.value.upper()}] "
-                f"{finding.finding_id}"
-            )
+            print(f"\n[{finding.severity.value.upper()}] {finding.finding_id}")
 
             print(finding.title)
             print(finding.description)
 
-            print(
-                "Recommended action: "
-                f"{finding.recommended_action}"
-            )
+            print(f"Recommended action: {finding.recommended_action}")
 
             if finding.evidence:
-
                 print("Evidence:")
 
                 for evidence in finding.evidence:
-
                     print(
                         f"  [{evidence.status.value.upper()}] {evidence.block_id}: "
                         f"{evidence.quote}"
                     )
 
             else:
-
                 print(
-                    "Evidence: no source quote supplied; "
-                    "human verification required."
+                    "Evidence: no source quote supplied; human verification required."
                 )
 
         if assessment.limitations:
-
             print("\nAssessment limitations:")
 
             for limitation in assessment.limitations:
-
                 print(f"  - {limitation}")
 
     print("\n" + "=" * 70)
@@ -231,7 +199,6 @@ def print_report(report):
     print("REPORT LIMITATIONS")
 
     for limitation in report.limitations:
-
         print(f"- {limitation}")
 
     print("\n" + "=" * 70)
@@ -239,14 +206,8 @@ def print_report(report):
 
 def main():
 
-    with TemporaryDirectory(
-        prefix="editorial_demo_"
-    ) as temp_dir:
-
-        path = (
-            Path(temp_dir)
-            / "synthetic_manuscript.docx"
-        )
+    with TemporaryDirectory(prefix="editorial_demo_") as temp_dir:
+        path = Path(temp_dir) / "synthetic_manuscript.docx"
 
         create_synthetic_manuscript(path)
 
@@ -264,16 +225,11 @@ def main():
         )
 
         if result.status != PipelineStatus.COMPLETED:
-
-            print(
-                f"Screening failed: "
-                f"{result.status.value}"
-            )
+            print(f"Screening failed: {result.status.value}")
 
             return 1
 
         if result.report is None:
-
             print("Screening report unavailable.")
 
             return 1

@@ -4,8 +4,8 @@ from pydantic import ValidationError
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
 from src.editorial_pipeline.screening.llm_models import (
     LLMAssessmentResponse,
-    validate_response_against_context,
     to_category_assessment,
+    validate_response_against_context,
 )
 from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
@@ -42,18 +42,22 @@ def test_valid_response_uses_offsets_not_manuscript_quotes(context):
         status=AssessmentStatus.ISSUES_DETECTED,
         summary="The method description needs clarification.",
         assessed_block_ids=("B1",),
-        findings=({
-            "severity": Severity.MINOR,
-            "title": "Instrument parameters missing",
-            "description": "Operating conditions are not sufficiently described.",
-            "source_references": ({
-                "block_id": "B1",
-                "start_offset": 0,
-                "end_offset": 35,
-                "rationale": "This sentence describes the instrument but omits operating settings.",
-            },),
-            "recommended_action": "Report the relevant instrument settings.",
-        },),
+        findings=(
+            {
+                "severity": Severity.MINOR,
+                "title": "Instrument parameters missing",
+                "description": "Operating conditions are not sufficiently described.",
+                "source_references": (
+                    {
+                        "block_id": "B1",
+                        "start_offset": 0,
+                        "end_offset": 35,
+                        "rationale": "This sentence describes the instrument but omits operating settings.",
+                    },
+                ),
+                "recommended_action": "Report the relevant instrument settings.",
+            },
+        ),
     )
 
     assessment = to_category_assessment(response, context)
@@ -80,18 +84,22 @@ def test_rejects_source_reference_block_not_supplied(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         assessed_block_ids=("B1",),
-        findings=({
-            "severity": Severity.MAJOR,
-            "title": "Unsupported source",
-            "description": "Test finding.",
-            "source_references": ({
-                "block_id": "B999",
-                "start_offset": 0,
-                "end_offset": 5,
-                "rationale": "Test.",
-            },),
-            "recommended_action": "Review.",
-        },),
+        findings=(
+            {
+                "severity": Severity.MAJOR,
+                "title": "Unsupported source",
+                "description": "Test finding.",
+                "source_references": (
+                    {
+                        "block_id": "B999",
+                        "start_offset": 0,
+                        "end_offset": 5,
+                        "rationale": "Test.",
+                    },
+                ),
+                "recommended_action": "Review.",
+            },
+        ),
     )
     with pytest.raises(ValueError, match="not supplied"):
         validate_response_against_context(response, context)
@@ -101,18 +109,22 @@ def test_rejects_source_reference_outside_block(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         assessed_block_ids=("B1",),
-        findings=({
-            "severity": Severity.MINOR,
-            "title": "Out of range",
-            "description": "Test finding.",
-            "source_references": ({
-                "block_id": "B1",
-                "start_offset": 0,
-                "end_offset": 999,
-                "rationale": "Test.",
-            },),
-            "recommended_action": "Review.",
-        },),
+        findings=(
+            {
+                "severity": Severity.MINOR,
+                "title": "Out of range",
+                "description": "Test finding.",
+                "source_references": (
+                    {
+                        "block_id": "B1",
+                        "start_offset": 0,
+                        "end_offset": 999,
+                        "rationale": "Test.",
+                    },
+                ),
+                "recommended_action": "Review.",
+            },
+        ),
     )
     with pytest.raises(ValueError, match="exceeds"):
         validate_response_against_context(response, context)
@@ -122,18 +134,22 @@ def test_rejects_invalid_offset_order():
     with pytest.raises(ValidationError, match="end must exceed start"):
         LLMAssessmentResponse(
             status=AssessmentStatus.ISSUES_DETECTED,
-            findings=({
-                "severity": Severity.MINOR,
-                "title": "Invalid range",
-                "description": "Test.",
-                "source_references": ({
-                    "block_id": "B1",
-                    "start_offset": 10,
-                    "end_offset": 5,
-                    "rationale": "Test.",
-                },),
-                "recommended_action": "Review.",
-            },),
+            findings=(
+                {
+                    "severity": Severity.MINOR,
+                    "title": "Invalid range",
+                    "description": "Test.",
+                    "source_references": (
+                        {
+                            "block_id": "B1",
+                            "start_offset": 10,
+                            "end_offset": 5,
+                            "rationale": "Test.",
+                        },
+                    ),
+                    "recommended_action": "Review.",
+                },
+            ),
         )
 
 
@@ -154,12 +170,14 @@ def test_rejects_findings_with_no_issues_status():
     with pytest.raises(ValidationError, match="incompatible"):
         LLMAssessmentResponse(
             status=AssessmentStatus.NO_ISSUES_DETECTED,
-            findings=({
-                "severity": Severity.MINOR,
-                "title": "Finding",
-                "description": "Description",
-                "recommended_action": "Action",
-            },),
+            findings=(
+                {
+                    "severity": Severity.MINOR,
+                    "title": "Finding",
+                    "description": "Description",
+                    "recommended_action": "Action",
+                },
+            ),
         )
 
 

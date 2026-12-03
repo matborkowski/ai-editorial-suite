@@ -1,11 +1,10 @@
-
 import re
-from pathlib import Path
-from uuid import uuid4
 from io import BytesIO
 from os import fstat
+from pathlib import Path
 from stat import S_ISREG
-from zipfile import BadZipFile, ZIP_DEFLATED, ZIP_STORED, ZipFile
+from uuid import uuid4
+from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
@@ -17,7 +16,6 @@ from src.editorial_pipeline.screening_models import (
     ManuscriptData,
     TextBlock,
 )
-
 from src.ingestion.block_classifier import (
     classify_paragraph,
 )
@@ -63,7 +61,9 @@ def _validated_docx_stream(path: Path) -> BytesIO:
             seen.add(member.filename)
 
             if member.flag_bits & 1:
-                raise DocumentParsingError("Encrypted DOCX archive members are unsupported")
+                raise DocumentParsingError(
+                    "Encrypted DOCX archive members are unsupported"
+                )
             if member.compress_type not in (ZIP_STORED, ZIP_DEFLATED):
                 raise DocumentParsingError("Unsupported DOCX archive compression")
 
@@ -72,7 +72,9 @@ def _validated_docx_stream(path: Path) -> BytesIO:
 
             total_size += member.file_size
             if total_size > MAX_DOCX_TOTAL_UNCOMPRESSED_BYTES:
-                raise DocumentParsingError("DOCX archive total uncompressed size limit exceeded")
+                raise DocumentParsingError(
+                    "DOCX archive total uncompressed size limit exceeded"
+                )
 
     stream.seek(0)
     return stream
@@ -132,16 +134,21 @@ def normalize_heading(text: str) -> str:
 
 def recognize_section(text: str) -> str | None:
 
-    return SECTION_ALIASES.get(
-        normalize_heading(text)
-    )
+    return SECTION_ALIASES.get(normalize_heading(text))
 
 
-ADMINISTRATIVE_SECTIONS = frozenset({
-    "references", "funding", "acknowledgments", "conflicts_of_interest",
-    "data_availability", "supplementary_materials", "author_contributions",
-    "ethics",
-})
+ADMINISTRATIVE_SECTIONS = frozenset(
+    {
+        "references",
+        "funding",
+        "acknowledgments",
+        "conflicts_of_interest",
+        "data_availability",
+        "supplementary_materials",
+        "author_contributions",
+        "ethics",
+    }
+)
 
 
 def heading_level(paragraph: Paragraph) -> int | None:
@@ -149,6 +156,7 @@ def heading_level(paragraph: Paragraph) -> int | None:
 
     An explicit body-text outline level (9 in OOXML) is not a heading.
     """
+
     def read_level(element):
         values = element.xpath("./w:pPr/w:outlineLvl/@w:val")
         if not values:
@@ -181,11 +189,7 @@ def extract_table_text(table: Table) -> str:
     rows = []
 
     for row in table.rows:
-
-        cells = [
-            cell.text.strip().replace("\n", " ")
-            for cell in row.cells
-        ]
+        cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
 
         rows.append(" | ".join(cells))
 
@@ -194,11 +198,7 @@ def extract_table_text(table: Table) -> str:
 
 def extract_keywords(text: str) -> list[str]:
 
-    return [
-        keyword.strip()
-        for keyword in re.split(r"[;,]", text)
-        if keyword.strip()
-    ]
+    return [keyword.strip() for keyword in re.split(r"[;,]", text) if keyword.strip()]
 
 
 def extract_manuscript(
@@ -214,15 +214,11 @@ def extract_manuscript(
         raise ValueError("Unsupported document format")
 
     try:
-
         with _validated_docx_stream(path) as stream:
             doc = Document(stream)
 
     except (BadZipFile, PackageNotFoundError) as exc:
-
-        raise DocumentParsingError(
-            "Invalid or corrupted DOCX document"
-        ) from exc
+        raise DocumentParsingError("Invalid or corrupted DOCX document") from exc
 
     title = ""
     current_section = None
@@ -282,28 +278,19 @@ def extract_manuscript(
         return section
 
     for item in doc.iter_inner_content():
-
         # --- TABLES ---
 
         if isinstance(item, Table):
-
-            has_merged_cells = bool(
-                item._tbl.xpath(
-                    ".//w:gridSpan | .//w:vMerge"
-                )
-            )
+            has_merged_cells = bool(item._tbl.xpath(".//w:gridSpan | .//w:vMerge"))
 
             if has_merged_cells:
-
                 warnings.append(
-                    "Merged table cells detected; "
-                    "table structure may be ambiguous"
+                    "Merged table cells detected; table structure may be ambiguous"
                 )
 
             table_text = extract_table_text(item)
 
             if table_text.strip():
-
                 add_block(
                     table_text,
                     current_section,
@@ -311,21 +298,13 @@ def extract_manuscript(
                 )
 
                 if current_section:
-
                     append_section(
                         current_section,
                         table_text,
                     )
 
-            if any(
-                cell.tables
-                for row in item.rows
-                for cell in row.cells
-            ):
-
-                warnings.append(
-                    "Nested table content may be incomplete"
-                )
+            if any(cell.tables for row in item.rows for cell in row.cells):
+                warnings.append("Nested table content may be incomplete")
 
             continue
 
@@ -338,18 +317,9 @@ def extract_manuscript(
 
         text = item.text.strip()
 
-        style = (
-            item.style.name.lower()
-            if item.style
-            else ""
-        )
+        style = item.style.name.lower() if item.style else ""
 
-        if bool(
-            item._p.xpath(
-                ".//w:drawing | .//w:pict"
-            )
-        ):
-
+        if bool(item._p.xpath(".//w:drawing | .//w:pict")):
             warnings.append(
                 f"Image detected in paragraph "
                 f"{paragraph_number}; "
@@ -395,13 +365,10 @@ def extract_manuscript(
         )
 
         if inline_abstract:
-
             current_section = "abstract"
             section_stack[:] = [(1, current_section)]
 
-            abstract_text = (
-                inline_abstract.group(1).strip()
-            )
+            abstract_text = inline_abstract.group(1).strip()
 
             append_section(
                 "abstract",
@@ -426,15 +393,12 @@ def extract_manuscript(
         )
 
         if inline_keywords:
-
             current_section = "keywords"
             section_stack[:] = [(1, current_section)]
 
             keyword_text = inline_keywords.group(1)
 
-            keywords.extend(
-                extract_keywords(keyword_text)
-            )
+            keywords.extend(extract_keywords(keyword_text))
 
             append_section(
                 "keywords",
@@ -463,24 +427,17 @@ def extract_manuscript(
             not title
             and not section_stack
             and current_section is None
-            and block_type not in (
+            and block_type
+            not in (
                 BlockType.TABLE_CAPTION,
                 BlockType.FIGURE_CAPTION,
             )
-            and (
-                style == "title"
-                or style == "normal"
-            )
+            and (style == "title" or style == "normal")
         ):
-
             title = text
 
             if style != "title":
-
-                warnings.append(
-                    "Title inferred from the first "
-                    "eligible paragraph"
-                )
+                warnings.append("Title inferred from the first eligible paragraph")
 
             add_block(
                 text,
@@ -494,13 +451,9 @@ def extract_manuscript(
         # --- KEYWORDS AND SECTION CONTENT ---
 
         if current_section == "keywords":
-
-            keywords.extend(
-                extract_keywords(text)
-            )
+            keywords.extend(extract_keywords(text))
 
         if current_section:
-
             append_section(
                 current_section,
                 text,
@@ -516,27 +469,17 @@ def extract_manuscript(
     # --- FINAL MANUSCRIPT DATA ---
 
     normalized_sections = {
-        name: "\n".join(content)
-        for name, content in sections.items()
+        name: "\n".join(content) for name, content in sections.items()
     }
 
     if not title:
-
-        warnings.append(
-            "Manuscript title not identified"
-        )
+        warnings.append("Manuscript title not identified")
 
     if not normalized_sections.get("abstract"):
-
-        warnings.append(
-            "Abstract not identified"
-        )
+        warnings.append("Abstract not identified")
 
     if not text_blocks:
-
-        warnings.append(
-            "No extractable text identified"
-        )
+        warnings.append("No extractable text identified")
 
     return ManuscriptData(
         manuscript_id=str(uuid4()),
@@ -548,12 +491,7 @@ def extract_manuscript(
         keywords=keywords,
         sections=normalized_sections,
         text_blocks=text_blocks,
-        full_text="\n".join(
-            block.text
-            for block in text_blocks
-        ),
+        full_text="\n".join(block.text for block in text_blocks),
         source_format="docx",
-        extraction_warnings=list(
-            dict.fromkeys(warnings)
-        ),
+        extraction_warnings=list(dict.fromkeys(warnings)),
     )

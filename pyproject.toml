@@ -9,9 +9,8 @@ extend-exclude = [
 ]
 
 [tool.ruff.lint]
-# Initial blocking gate: syntax errors, invalid control flow and undefined names.
-# Broader linting and formatting are reported separately until the baseline is cleaned up.
-select = ["E9", "F63", "F7", "F82"]
+# Blocking checks: imports, syntax, control flow and Pyflakes diagnostics.
+select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.coverage.run]
 branch = true

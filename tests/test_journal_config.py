@@ -6,10 +6,13 @@ from pydantic import ValidationError
 
 from examples import demo_deterministic
 from main_editorial import main
-from src.editorial_pipeline.journal_config import DEFAULT_CONFIG_PATH, load_journal_config
-from src.editorial_pipeline.screening_models import JournalConfig
+from src.editorial_pipeline.journal_config import (
+    DEFAULT_CONFIG_PATH,
+    load_journal_config,
+)
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.privacy_policy import evaluate_policy
+from src.editorial_pipeline.screening_models import JournalConfig
 from src.editorial_pipeline.secure_pipeline import PipelineStatus, SecurePipeline
 
 
@@ -24,8 +27,13 @@ def test_shared_profile_values():
     assert config.abstract_required and config.keywords_required
     assert config.unique_keywords_required
     assert config.required_sections == (
-        "introduction", "methods", "results", "discussion", "conclusion",
-        "funding", "conflicts_of_interest",
+        "introduction",
+        "methods",
+        "results",
+        "discussion",
+        "conclusion",
+        "funding",
+        "conflicts_of_interest",
     )
     assert not config.local_ai_allowed and not config.external_ai_allowed
     assert config.scope_description and config.scope_keywords
@@ -47,7 +55,10 @@ def test_demo_uses_shared_loader(monkeypatch):
 
 def test_invalid_profile_rejected(tmp_path):
     path = tmp_path / "invalid.json"
-    path.write_text(json.dumps({"journal_name": "Test", "min_keywords": 6, "max_keywords": 3}), encoding="utf-8")
+    path.write_text(
+        json.dumps({"journal_name": "Test", "min_keywords": 6, "max_keywords": 3}),
+        encoding="utf-8",
+    )
     with pytest.raises(ValidationError):
         load_journal_config(path)
 
@@ -69,7 +80,19 @@ def test_cli_invalid_config_fails_before_ingestion(tmp_path, monkeypatch):
     path.write_text("not JSON", encoding="utf-8")
     run = Mock()
     monkeypatch.setattr("main_editorial.ScreeningPipeline.run", run)
-    assert main(["--path", "synthetic.docx", "--classification", "synthetic", "--config", str(path)]) == 1
+    assert (
+        main(
+            [
+                "--path",
+                "synthetic.docx",
+                "--classification",
+                "synthetic",
+                "--config",
+                str(path),
+            ]
+        )
+        == 1
+    )
     run.assert_not_called()
 
 
@@ -89,9 +112,13 @@ def test_metadata_flags_are_strict(field):
 
 
 @pytest.mark.parametrize(
-    "field", [
-        "min_abstract_words", "max_abstract_words",
-        "min_keywords", "max_keywords", "max_title_words",
+    "field",
+    [
+        "min_abstract_words",
+        "max_abstract_words",
+        "min_keywords",
+        "max_keywords",
+        "max_title_words",
     ],
 )
 @pytest.mark.parametrize("value", ["3", 3.0, True])
@@ -129,10 +156,13 @@ def test_section_and_scope_collections_are_immutable():
         config.required_sections += ("results",)
 
 
-@pytest.mark.parametrize("field,mode", [
-    ("local_ai_allowed", "local"),
-    ("external_ai_allowed", "api"),
-])
+@pytest.mark.parametrize(
+    "field,mode",
+    [
+        ("local_ai_allowed", "local"),
+        ("external_ai_allowed", "api"),
+    ],
+)
 def test_policy_revalidates_unsafe_model_copy(field, mode):
     config = JournalConfig(journal_name="Synthetic journal").model_copy(
         update={field: "true"}
@@ -149,10 +179,14 @@ def test_invalid_config_fails_closed_before_parser(monkeypatch):
         update={"external_ai_allowed": "true"}
     )
     parser = Mock()
-    monkeypatch.setattr("src.editorial_pipeline.secure_pipeline.extract_manuscript", parser)
+    monkeypatch.setattr(
+        "src.editorial_pipeline.secure_pipeline.extract_manuscript", parser
+    )
     result = SecurePipeline().run(
         "synthetic.docx",
-        ProcessingRequest(classification="synthetic", mode="api", provider_approved=True),
+        ProcessingRequest(
+            classification="synthetic", mode="api", provider_approved=True
+        ),
         config,
     )
     assert result.status == PipelineStatus.FAILED
@@ -164,7 +198,9 @@ def test_invalid_config_fails_closed_before_parser(monkeypatch):
 def test_json_profile_rejects_non_boolean_permission(tmp_path):
     path = tmp_path / "invalid.json"
     path.write_text(
-        json.dumps({"journal_name": "Synthetic journal", "external_ai_allowed": "true"}),
+        json.dumps(
+            {"journal_name": "Synthetic journal", "external_ai_allowed": "true"}
+        ),
         encoding="utf-8",
     )
     with pytest.raises(ValidationError):
