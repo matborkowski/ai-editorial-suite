@@ -49,7 +49,7 @@ def test_valid_response_uses_offsets_not_manuscript_quotes(context):
             "source_references": ({
                 "block_id": "B1",
                 "start_offset": 0,
-                "end_offset": 36,
+                "end_offset": 35,
                 "rationale": "This sentence describes the instrument but omits operating settings.",
             },),
             "recommended_action": "Report the relevant instrument settings.",
