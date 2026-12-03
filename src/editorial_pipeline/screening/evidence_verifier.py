@@ -39,14 +39,25 @@ class EvidenceVerifier:
                 finding.evidence = [
                     self.verify_evidence(item) for item in finding.evidence
                 ]
+                verified_references = []
                 for reference in finding.source_references:
                     source = self.blocks.get(reference.block_id)
-                    if (
-                        source is None
-                        or reference.end_offset > len(source)
-                        or reference.end_offset <= reference.start_offset
-                    ):
+                    verified = (
+                        source is not None
+                        and reference.start_offset >= 0
+                        and reference.end_offset <= len(source)
+                        and reference.end_offset > reference.start_offset
+                    )
+                    if not verified:
                         invalid_source_references += 1
+                    verified_references.append(reference.model_copy(update={
+                        "status": (
+                            EvidenceStatus.VERIFIED
+                            if verified
+                            else EvidenceStatus.NOT_FOUND
+                        )
+                    }))
+                finding.source_references = verified_references
 
         limitations = [
             "Source references identify locations in extracted text; they do not reproduce manuscript wording or establish scientific correctness.",
