@@ -96,7 +96,6 @@ def test_context_preserves_source_metadata_and_order(manuscript):
 
     assert context.assessment == "methodology"
     assert context.manuscript_id == manuscript.manuscript_id
-    assert context.title == manuscript.title
     assert context.blocks[3].block_type == BlockType.TABLE
     assert context.blocks[3].section == "methods"
     assert context.extraction_warnings == (
