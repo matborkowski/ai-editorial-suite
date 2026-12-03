@@ -63,6 +63,14 @@ class EvidenceVerifier:
             "Source references identify locations in extracted text; they do not reproduce manuscript wording or establish scientific correctness.",
             "Findings and source references require human review.",
         ]
+        if any(
+            not finding.evidence and not finding.source_references
+            for assessment in result.assessments
+            for finding in assessment.findings
+        ):
+            limitations.append(
+                "Findings without evidence or source references require human verification."
+            )
         if invalid_source_references:
             limitations.append(
                 "One or more source references point outside a valid extracted text range."
