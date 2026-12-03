@@ -137,3 +137,47 @@ def test_pipeline_fails_closed_on_verifier_error(tmp_path, monkeypatch):
     assert result.status == PipelineStatus.FAILED
     assert result.report is None
     assert result.error == "Evidence verification failed"
+
+
+def test_source_references_are_verified_by_offsets_without_quotes(manuscript):
+    from src.editorial_pipeline.screening_models import SourceReference
+
+    report = ScreeningReport(
+        report_id="R-SOURCE-1",
+        manuscript_id="synthetic",
+        assessments=[CategoryAssessment(
+            category="methodology",
+            status="issues_detected",
+            findings=[Finding(
+                finding_id="F-SOURCE-1",
+                category="methodology",
+                severity="minor",
+                title="Potential methods issue",
+                description="The method description needs clarification.",
+                recommended_action="Add the missing method details.",
+                source_references=[
+                    SourceReference(
+                        block_id="B1",
+                        start_offset=0,
+                        end_offset=17,
+                        rationale="This span contains the recovery result.",
+                    ),
+                    SourceReference(
+                        block_id="B1",
+                        start_offset=0,
+                        end_offset=999,
+                        rationale="Invalid range.",
+                    ),
+                ],
+            )],
+        )],
+    )
+
+    result = EvidenceVerifier(manuscript).verify_report(report)
+    references = result.assessments[0].findings[0].source_references
+
+    assert [item.status for item in references] == [
+        EvidenceStatus.VERIFIED,
+        EvidenceStatus.NOT_FOUND,
+    ]
+    assert all(not hasattr(item, "quote") for item in references)
