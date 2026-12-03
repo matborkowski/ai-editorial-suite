@@ -68,6 +68,7 @@ class SourceReference(BaseModel):
     start_offset: int = Field(ge=0)
     end_offset: int = Field(gt=0)
     rationale: str = Field(min_length=1)
+    status: EvidenceStatus = EvidenceStatus.NOT_VERIFIED
 
     @model_validator(mode="after")
     def validate_span(self):
