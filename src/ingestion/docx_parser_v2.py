@@ -223,6 +223,7 @@ def extract_manuscript(
     title = ""
     current_section = None
     section_stack: list[tuple[int, str | None]] = []
+    front_matter = True
     paragraph_number = 0
 
     keywords = []
@@ -335,7 +336,13 @@ def extract_manuscript(
         level = heading_level(item)
 
         if section is not None or level is not None:
+            # Once the body starts, a later metadata heading must not reopen it.
+            if not front_matter and section in {"abstract", "keywords"}:
+                section = None
+
             current_section = start_heading(level or 1, section)
+            if current_section not in {"abstract", "keywords"}:
+                front_matter = False
 
             if current_section is None:
                 warnings.append(
@@ -364,7 +371,7 @@ def extract_manuscript(
             flags=re.IGNORECASE | re.DOTALL,
         )
 
-        if inline_abstract:
+        if inline_abstract and front_matter and current_section != "keywords":
             current_section = "abstract"
             section_stack[:] = [(1, current_section)]
 
@@ -392,7 +399,7 @@ def extract_manuscript(
             flags=re.IGNORECASE | re.DOTALL,
         )
 
-        if inline_keywords:
+        if inline_keywords and front_matter:
             current_section = "keywords"
             section_stack[:] = [(1, current_section)]
 

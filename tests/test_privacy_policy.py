@@ -318,3 +318,31 @@ def test_policy_decision_is_immutable():
 
     with pytest.raises(ValidationError):
         decision.authorized = True
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"processing_authorized": "false"},
+        {"processing_authorized": 1},
+        {"provider_approved": "false"},
+        {"provider_approved": 1},
+        {"classification": "unrestricted"},
+        {"mode": "unrestricted"},
+    ],
+)
+@pytest.mark.parametrize("construction", ["copy", "construct"])
+def test_policy_revalidates_request_instances(updates, construction):
+    request = ProcessingRequest(
+        classification="public",
+        mode="api",
+        processing_authorized=True,
+        provider_approved=True,
+    )
+    if construction == "copy":
+        invalid = request.model_copy(update=updates)
+    else:
+        invalid = ProcessingRequest.model_construct(**(request.model_dump() | updates))
+    config = JournalConfig(journal_name="Synthetic", external_ai_allowed=True)
+    with pytest.raises(ValidationError):
+        evaluate_policy(invalid, config)

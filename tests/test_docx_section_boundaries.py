@@ -191,3 +191,63 @@ def test_explicit_body_outline_does_not_create_unknown_boundary(tmp_path):
     doc.add_paragraph("Still methods.")
     manuscript = parse(doc, tmp_path)
     assert manuscript.sections["methods"] == "Ordinary text.\nStill methods."
+
+
+@pytest.mark.parametrize(
+    "heading,expected_section",
+    [
+        ("Methods", "methods"),
+        ("Supplementary Materials", "supplementary_materials"),
+        ("Other information", None),
+    ],
+)
+def test_late_inline_metadata_stays_in_original_section(
+    tmp_path, heading, expected_section
+):
+    doc = with_title()
+    doc.add_paragraph("Abstract: Original abstract.")
+    doc.add_paragraph("Keywords: ICP-MS; palladium")
+    doc.add_heading(heading, level=1)
+    doc.add_paragraph("Abstract: Later source text.")
+    doc.add_paragraph("Keywords: Later terms.")
+    doc.add_paragraph("Following paragraph.")
+
+    manuscript = parse(doc, tmp_path)
+
+    assert manuscript.abstract == "Original abstract."
+    assert manuscript.keywords == ["ICP-MS", "palladium"]
+    assert all(
+        block.section == expected_section for block in manuscript.text_blocks[-3:]
+    )
+    if expected_section != "methods":
+        assert "Abstract: Later source text." not in context_text(manuscript)
+        assert "Following paragraph." not in context_text(manuscript)
+
+
+@pytest.mark.parametrize("metadata", ["Abstract", "Keywords"])
+def test_late_metadata_heading_does_not_reopen_front_matter(tmp_path, metadata):
+    doc = with_title()
+    doc.add_heading("Supplementary Materials", level=1)
+    doc.add_heading(metadata, level=1)
+    doc.add_paragraph("Later source text.")
+
+    manuscript = parse(doc, tmp_path)
+
+    assert manuscript.abstract == ""
+    assert manuscript.keywords == []
+    assert manuscript.text_blocks[-1].section is None
+    assert "Later source text." not in context_text(manuscript)
+
+
+def test_late_inline_metadata_without_original_abstract(tmp_path):
+    doc = with_title()
+    doc.add_heading("References", level=1)
+    doc.add_paragraph("Abstract: Reference excerpt.")
+    doc.add_paragraph("Keywords: Reference terms.")
+
+    manuscript = parse(doc, tmp_path)
+
+    assert manuscript.abstract == ""
+    assert manuscript.keywords == []
+    assert "Reference excerpt." in manuscript.sections["references"]
+    assert not context_text(manuscript)

@@ -76,7 +76,7 @@ def merge_assessments(
     )
 
 
-DETERMINISTIC_ENGINE_VERSION = "0.2.1"
+DETERMINISTIC_ENGINE_VERSION = "0.2.2"
 
 
 def journal_config_digest(config: JournalConfig) -> str:

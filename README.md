@@ -48,7 +48,7 @@ A separate CI job uses pip-audit to check the resolved MVP dependency set for kn
 
 The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and synthetic demonstration load the same validated profile. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
 
-Journal profiles are immutable after validation, reject unknown fields, and require actual JSON booleans and integer limits. Policy evaluation revalidates the profile before authorizing ingestion. Validation does not establish that the profile or its declared permissions are organization-approved.
+Journal profiles are immutable after validation, reject unknown fields, and require actual JSON booleans and integer limits. Policy evaluation revalidates the request and profile before authorizing ingestion. Validation does not establish that the profile or its declared permissions are organization-approved.
 
 ## Run
 
@@ -65,7 +65,7 @@ The demonstration generates its own synthetic document. The second command assum
 
 DOCX ingestion checks a bounded file snapshot before parsing: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member and 2,048 archive members. Duplicate names, encrypted members and compression other than stored/deflate are rejected. These archive checks are not a full sandbox or a guarantee of bounded parser memory/CPU.
 
-Section recognition uses known English headings and Word outline levels, including inherited heading styles. Unknown main sections and their descendants remain unassigned (with an extraction warning) until a recognized heading at the appropriate level is encountered. Recognized scientific subsections remain in their parent; recognized administrative subsections are excluded from methodology context. Unknown headings without structural metadata can still be missed. Classification remains heuristic, not a confidentiality guarantee.
+Section recognition uses known English headings and Word outline levels, including inherited heading styles. Unknown main sections and their descendants remain unassigned (with an extraction warning) until a recognized heading at the appropriate level is encountered. Recognized scientific subsections remain in their parent; recognized administrative subsections are excluded from methodology context. Abstract and keyword metadata cannot reopen front matter after a body or unknown structural heading. Unknown headings without structural metadata can still be missed. Classification remains heuristic, not a confidentiality guarantee.
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 

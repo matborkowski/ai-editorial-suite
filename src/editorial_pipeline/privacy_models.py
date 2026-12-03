@@ -30,6 +30,7 @@ class ProcessingRequest(BaseModel):
     model_config = ConfigDict(
         extra="forbid",
         frozen=True,
+        revalidate_instances="always",
     )
 
     classification: DataClassification = DataClassification.UNKNOWN

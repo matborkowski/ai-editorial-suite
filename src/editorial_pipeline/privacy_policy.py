@@ -26,6 +26,7 @@ def evaluate_policy(
 
     # Revalidate even existing model instances: model_copy(update=...) and
     # model_construct() can bypass Pydantic's normal input validation.
+    request = ProcessingRequest.model_validate(request)
     config = JournalConfig.model_validate(config)
 
     violations = []

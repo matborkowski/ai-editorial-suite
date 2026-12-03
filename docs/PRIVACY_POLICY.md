@@ -40,13 +40,13 @@ The API and local policy decisions do not create an AI connection. Programmatic 
 
 ## 5. Implemented controls
 
-- `ProcessingRequest` rejects unexpected fields and coerced authorization booleans; requests and policy decisions are frozen models.
+- `ProcessingRequest` rejects unexpected fields and coerced authorization booleans; requests and policy decisions are frozen models. Existing request instances are revalidated at policy evaluation, including values created through unchecked Pydantic construction or copying.
 - `JournalConfig` rejects unknown fields, enforces strict boolean flags and integer limits, uses immutable collections and is revalidated at policy evaluation.
 - `SecurePipeline` evaluates authorization before reading the DOCX. Denied or failed authorization does not invoke ingestion.
 - `ScreeningPipeline` requires authorized ingestion before deterministic screening and runs independent evidence verification.
 - Legacy runner, ingestion, review, language correction, reviewer recommendation and persistence steps are disabled. Retired standalone modules are not security-enforced public entry points.
 - DOCX preflight uses one bounded snapshot: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member, 2,048 members. Duplicate member names, encrypted members and unsupported compression are rejected.
-- Unknown or ambiguous structural sections are left unassigned; methodology context selection includes only explicitly allowed sections and excludes unknown blocks.
+- Abstract and keyword metadata cannot reopen front matter after a recognized body or unknown structural heading. Unknown or ambiguous structural sections are left unassigned; methodology context selection includes only explicitly allowed sections and excludes unknown blocks.
 - The provider-neutral schema rejects unexpected response fields and validates source IDs and offsets against the supplied context. The fake provider makes no network requests.
 
 These are application-level controls; they do not sandbox Python, authenticate users, prevent direct calls to low-level utilities or establish complete resource isolation. Frozen models and validated declarations do not establish trusted authorization.

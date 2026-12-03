@@ -383,3 +383,32 @@ def test_demo_mode_disallows_external_transfer(
     assert result.status == PipelineStatus.COMPLETED
 
     assert result.policy_decision.external_transfer_allowed is False
+
+
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"processing_authorized": "false"},
+        {"provider_approved": "false"},
+        {"classification": "unrestricted"},
+        {"mode": "unrestricted"},
+    ],
+)
+def test_invalid_request_instance_fails_before_ingestion(monkeypatch, updates):
+    parser = Mock()
+    monkeypatch.setattr(PARSER_PATH, parser)
+    request = ProcessingRequest(
+        classification="public",
+        mode="api",
+        processing_authorized=True,
+        provider_approved=True,
+    ).model_copy(update=updates)
+    config = JournalConfig(journal_name="Synthetic", external_ai_allowed=True)
+
+    result = SecurePipeline().run("synthetic.docx", request, config)
+
+    assert result.status == PipelineStatus.FAILED
+    assert result.errors == ["Authorization evaluation failed"]
+    assert result.manuscript is None
+    assert result.policy_decision is None
+    parser.assert_not_called()
