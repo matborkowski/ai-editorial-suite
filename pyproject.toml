@@ -1,0 +1,27 @@
+[tool.ruff]
+target-version = "py311"
+line-length = 88
+extend-exclude = [
+    "src/editorial_pipeline/rag",
+    "src/editorial_pipeline/models.py",
+    "src/ingestion/docx_parser.py",
+    "scripts",
+]
+
+[tool.ruff.lint]
+# Initial blocking gate: syntax errors, invalid control flow and undefined names.
+# Broader linting and formatting are reported separately until the baseline is cleaned up.
+select = ["E9", "F63", "F7", "F82"]
+
+[tool.coverage.run]
+branch = true
+source = ["src", "main_editorial", "examples"]
+omit = [
+    "src/editorial_pipeline/rag/*",
+    "src/editorial_pipeline/models.py",
+    "src/ingestion/docx_parser.py",
+]
+
+[tool.coverage.report]
+show_missing = true
+precision = 1

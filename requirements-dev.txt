@@ -1,0 +1,3 @@
+-r requirements-mvp.txt
+ruff>=0.11,<1
+pytest-cov>=6,<8
