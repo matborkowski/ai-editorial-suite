@@ -163,7 +163,7 @@ def test_rejects_findings_with_no_issues_status():
         )
 
 
-def test_missing_information_status_can_have_no_findings():
+def test_missing_information_status_can_have_no_findings(context):
     response = LLMAssessmentResponse(
         status=AssessmentStatus.INSUFFICIENT_INFORMATION,
         limitations=("The extracted methods section is incomplete.",),
