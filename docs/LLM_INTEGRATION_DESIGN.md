@@ -22,7 +22,7 @@ The current branch provides:
 - `ProcessingRequest`: carries data classification, processing mode and explicit authorization flags.
 - `JournalConfig`: contains journal-level `local_ai_allowed` and `external_ai_allowed` settings.
 - `ScreeningPipeline`: runs deterministic screening and then verifies evidence.
-- `EvidenceVerifier`: checks whether a quoted substring occurs literally in the referenced extracted text block.
+- `EvidenceVerifier`: verifies legacy deterministic quotations and non-quoting source-location references.
 - `ManuscriptData` and `TextBlock`: preserve extracted text, section information and stable block identifiers.
 
 The current pipeline performs no external AI calls. The demo journal profile disables both local and external AI.
@@ -122,7 +122,7 @@ Responsibilities must remain separated:
 - **Context builder:** selects the minimum source material.
 - **Assessment engine:** prepares the prompt and validates the response.
 - **Provider adapter:** performs the actual provider-specific request and returns the response.
-- **Evidence verifier:** independently verifies source quotations.
+- **Evidence verifier:** independently verifies source-location references without reproducing manuscript wording.
 
 The provider adapter must not decide whether it is authorized to receive a manuscript.
 
@@ -146,7 +146,7 @@ Each finding should contain:
 - `severity`: existing severity enum.
 - `title`.
 - `description`.
-- `evidence`: source block identifier and exact quotation, where applicable.
+- `source_references`: source block identifier, start/end character offsets and a short rationale written in the model's own words. LLM findings do not reproduce manuscript wording.
 - `recommended_action`.
 
 The application, not the model, should generate unique finding identifiers. The model must not set evidence verification statuses or claim that evidence is verified.
@@ -160,14 +160,15 @@ Use strict Pydantic validation: reject unexpected fields, invalid enum values, m
 Before merging an LLM assessment:
 
 1. Every referenced block identifier must belong to the context supplied to that assessment.
-2. Every quotation must be a literal substring of the referenced source block.
-3. Evidence status supplied by the model must never be trusted.
+2. Every source-reference range must fall within the referenced source block.
+3. Verification status supplied by the model must never be trusted; the application verifies source-reference ranges independently.
 4. The application must assign finding identifiers.
-5. Findings based on missing information may have no quotation, but must identify the assessed source area and remain subject to human review.
+5. Findings based on missing information may have no source reference, but must identify the assessed source area and remain subject to human review.
+6. LLM-generated findings must not reproduce manuscript wording as quotations.
 
-The existing `EvidenceVerifier` provides literal quote matching. A separate assessment-boundary validation is still required: a model must not be allowed to cite a block that exists in the full manuscript but was not included in its input.
+The existing `EvidenceVerifier` retains literal quote matching for legacy deterministic findings. For LLM findings, source references use block identifiers and character offsets without copying manuscript wording into the finding. The verifier checks that the referenced range exists in the extracted block.
 
-A `VERIFIED` evidence status means only that the quotation occurs in the referenced extracted block. It does not establish that the scientific interpretation is correct.
+A `VERIFIED` source-reference status means only that the referenced location exists in the extracted block. It does not establish that the scientific interpretation is correct.
 
 ## 9. Assessment provenance
 
@@ -188,7 +189,7 @@ Do not store API credentials, full provider request payloads or raw manuscript c
 - Authorization failure: no provider call.
 - Provider timeout or unavailable service: do not retry indefinitely.
 - Invalid JSON or schema: reject the LLM assessment.
-- Invalid source identifiers or quotations: reject or explicitly flag the affected assessment.
+- Invalid source identifiers or offsets: reject or explicitly flag the affected assessment.
 - Provider exceptions: return sanitized errors and never log raw prompts or manuscript text.
 
 A provider failure should not erase valid deterministic findings. The preferred behavior is to preserve the deterministic report, mark the LLM category as `NOT_ASSESSED`, add a clear limitation and return an explicit partial-processing status. This requires a deliberate extension of `PipelineStatus` and dedicated tests.
