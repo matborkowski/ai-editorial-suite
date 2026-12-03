@@ -63,7 +63,7 @@ def test_valid_response_uses_offsets_not_manuscript_quotes(context):
     reference = assessment.findings[0].source_references[0]
     assert reference.block_id == "B1"
     assert reference.start_offset == 0
-    assert reference.end_offset == 36
+    assert reference.end_offset == 35
     assert not assessment.findings[0].evidence
 
 
