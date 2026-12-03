@@ -5,10 +5,10 @@ from src.editorial_pipeline.screening_models import (
 
 
 class EvidenceVerifier:
-    """Check exact, case-sensitive substrings within the referenced block.
+    """Verify legacy quote evidence and non-quoting source-location pointers.
 
-    A verified quote establishes textual presence, not scientific correctness.
-    Never trust a status supplied by the screening engine or a future LLM.
+    A verified quote or location establishes textual traceability only,
+    not scientific correctness. Never trust incoming verification statuses.
     """
 
     def __init__(self, manuscript: ManuscriptData):
