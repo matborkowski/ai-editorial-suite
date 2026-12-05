@@ -35,7 +35,7 @@ Install the development tools separately from the supported MVP dependencies:
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m ruff check src tests examples main_editorial.py
+python -m ruff check src tests examples main_editorial.py streamlit_app.py ui_checks
 python -m ruff format --check src tests examples main_editorial.py
 python -m pytest -q --cov --cov-report=term-missing
 ```
@@ -61,6 +61,27 @@ The CLI supports demo mode only. Unknown and confidential documents are denied. 
 
 The demonstration generates its own synthetic document. The second command assumes a synthetic file already exists at the indicated path.
 
+## Local UI (synthetic documents only)
+
+Install optional dependencies and launch from the repository root:
+
+```powershell
+python -m pip install -r requirements-ui.txt
+python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --browser.gatherUsageStats false
+```
+
+Open http://127.0.0.1:8501 if the browser does not open automatically.
+Generate sample manuscripts using `python -m examples.generate_benchmark`
+(if not already generated). Confirm synthetic classification before upload,
+select a DOCX and run screening. The UI displays only aggregate results.
+It uses a temporary local file and does not provide a report export.
+Do not expose the server to other devices or use real manuscripts.
+See the privacy policy for upload buffering and residual risks.
+
+Optional UI smoke test: `python -m pytest -q ui_checks/check_streamlit_app.py`.
+The core dependency set remains unchanged; CI has separate UI smoke and
+dependency audit jobs.
+
 ## Limitations and next steps
 
 DOCX ingestion checks a bounded file snapshot before parsing: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member and 2,048 archive members. Duplicate names, encrypted members and compression other than stored/deflate are rejected. These archive checks are not a full sandbox or a guarantee of bounded parser memory/CPU.
@@ -69,7 +90,7 @@ Section recognition uses known English headings and Word outline levels, includi
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
-Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, benchmark evaluation and user interface remain to be implemented.
+Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only aggregate UI is available.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 
