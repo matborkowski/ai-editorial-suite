@@ -36,7 +36,7 @@ Install the development tools separately from the supported MVP dependencies:
 ```powershell
 python -m pip install -r requirements-dev.txt
 python -m ruff check src tests examples main_editorial.py streamlit_app.py ui_checks
-python -m ruff format --check src tests examples main_editorial.py
+python -m ruff format --check src tests examples main_editorial.py streamlit_app.py ui_checks
 python -m pytest -q --cov --cov-report=term-missing
 ```
 

@@ -6,7 +6,10 @@ from tempfile import TemporaryDirectory
 from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.privacy_policy import require_authorization
-from src.editorial_pipeline.screening_pipeline import ScreeningPipeline, ScreeningSummary
+from src.editorial_pipeline.screening_pipeline import (
+    ScreeningPipeline,
+    ScreeningSummary,
+)
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 from src.ingestion.docx_parser_v2 import MAX_DOCX_FILE_BYTES
 

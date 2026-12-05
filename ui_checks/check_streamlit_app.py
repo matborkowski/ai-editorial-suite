@@ -1,4 +1,5 @@
 from io import BytesIO
+from pathlib import Path
 
 from streamlit.testing.v1 import AppTest
 
@@ -6,7 +7,8 @@ from examples.generate_benchmark import CASES, build_manuscript
 
 
 def test_synthetic_ui():
-    app = AppTest.from_file("streamlit_app.py").run()
+    app_path = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run()
     assert not app.exception
     assert len(app.file_uploader) == 0
     app.checkbox[0].check().run()

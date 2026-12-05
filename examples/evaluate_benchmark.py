@@ -79,7 +79,9 @@ def evaluate_benchmark():
                 {
                     "case": case.filename,
                     **compare_findings(case.expected_findings, observed),
-                    "seeded_scientific_issues_not_evaluated": len(case.scientific_issues),
+                    "seeded_scientific_issues_not_evaluated": len(
+                        case.scientific_issues
+                    ),
                 }
             )
 
