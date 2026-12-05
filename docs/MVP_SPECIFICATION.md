@@ -51,10 +51,10 @@ The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Scie
 - Authorization-controlled DOCX ingestion with resource preflight, section hierarchy and extraction warnings.
 - Configurable immutable journal profile; deterministic completeness, formal requirements and figure/table consistency checks.
 - Independent evidence verification, internal structured reports, rules version and canonical journal-config SHA-256 digest.
-- Aggregate CLI output; no controlled report export or persistence.
+- Aggregate CLI output and local synthetic-only Streamlit UI; no controlled report export or persistence.
 - Provider-neutral methodology context selection, strict response schemas, source-location validation and an offline fake provider (not integrated into screening).
 
-Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, benchmarking, controlled persistence and the user interface remain future work.
+Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, broader independent benchmarking and controlled persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
 
 ## 3. Assessment categories
 
@@ -139,7 +139,7 @@ from positively identified contradictions.
 - Manuscript content is treated as untrusted input.
 - API credentials must not be stored in source code.
 - The current ingestion limits are 25 MiB input, 100 MiB declared uncompressed archive, 32 MiB per member and 2,048 archive members. These are not a full parser sandbox.
-- Internal reports contain source text; only the aggregate summary is intended for default CLI presentation.
+- Internal reports contain source text; only the aggregate summary is intended for default CLI and uploaded-document UI presentation. Detailed display is restricted to freshly generated built-in synthetic fixtures.
 - Confidential documents and generated reports
   must not be committed to version control.
 - Reports require controlled storage and retention.
@@ -149,7 +149,7 @@ from positively identified contradictions.
 ### Demo mode
 
 Synthetic or appropriately licensed public documents.
-No external AI calls. This is the only supported CLI mode.
+No external AI calls. This is the only supported CLI mode. The local UI accepts synthetic documents only.
 
 ### Local mode (policy scenario; AI integration pending)
 

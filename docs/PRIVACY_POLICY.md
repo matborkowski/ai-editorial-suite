@@ -8,7 +8,7 @@
 
 This repository is an experimental, human-in-the-loop editorial screening toolkit. This document describes implemented technical controls and future security requirements, not a legal privacy notice, certification or organizational approval.
 
-The supported CLI is demo-only: synthetic documents and appropriately authorized public documents. Do not process real confidential manuscripts, including unpublished submissions, through the current implementation or upload them to development services.
+The supported CLI is demo-only: synthetic documents and appropriately authorized public documents. The local UI is more restrictive: synthetic documents only. Do not process real confidential manuscripts, including unpublished submissions, through the current implementation or upload them to development services.
 
 ## 2. Principles
 
@@ -59,9 +59,37 @@ Source content is retained in process memory in extracted blocks, sections, full
 
 The ingestion result excludes its manuscript field from default serialization and repr. This does not redact internal reports, arbitrary debugging output or direct access to the manuscript object. Use `to_summary()` for aggregate presentation only; it exposes status, finding count, mandatory human-verification flag and category statuses. Do not serialize or publish the complete internal result.
 
-The supported CLI does not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last context in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
+The supported CLI and UI do not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last context in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
 
 The synthetic demo generates its own test document and may display synthetic findings and evidence; it is not a safe template for displaying confidential reports.
+
+### Local synthetic-only UI
+
+The Streamlit demo requires a synthetic-document confirmation before
+showing an uploader. The adapter checks confirmation and byte length,
+evaluates policy before writing a fixed-name temporary DOCX, then calls
+the existing authorized pipeline and returns only `ScreeningSummary`.
+The pipeline rechecks policy before parsing. The temporary directory is
+removed on normal completion or exception; this is not secure erasure.
+The browser uploads data to the local Streamlit process, which buffers
+the upload in memory before the adapter runs. User confirmation is not
+proof of synthetic origin. Framework memory, browser state, abnormal
+termination and operating system artifacts can retain data. No caching,
+report persistence, external model calls or download are implemented by
+the app. Aggregate results are displayed for the current run only.
+
+A separate built-in detailed review selects a fixed fixture identifier from
+the benchmark corpus, generates the document inside the server and returns
+an explicit projection of findings and evidence for display. It accepts no
+uploaded bytes or user-supplied paths. Uploaded documents remain aggregate-only.
+Detailed views include synthetic source quotes, not real manuscript data.
+Fixture annotations are clearly separated from actual engine findings.
+
+Project settings bind the server to loopback, cap uploads at 25 MiB,
+disable usage statistics, retain CORS/XSRF protections and suppress
+detailed client errors. Settings may be overridden externally; this is
+not an authenticated deployment or a network isolation guarantee.
+Never upload real manuscripts or run the demo on a shared server.
 
 ## 7. Logging and development services
 
