@@ -20,7 +20,9 @@ def main():
         st.info("Confirm the document classification to enable upload.")
         return
 
-    uploaded = st.file_uploader("Upload manuscript (DOCX, 25 MiB maximum)", type=["docx"])
+    uploaded = st.file_uploader(
+        "Upload manuscript (DOCX, 25 MiB maximum)", type=["docx"]
+    )
     if not st.button("Run screening", disabled=uploaded is None):
         return
     if uploaded is None:
@@ -30,7 +32,9 @@ def main():
         with st.spinner("Screening manuscript..."):
             summary = screen_synthetic_upload(uploaded.getvalue(), confirmed=confirmed)
     except Exception:
-        st.error("Screening failed. Check that the input is a supported synthetic DOCX.")
+        st.error(
+            "Screening failed. Check that the input is a supported synthetic DOCX."
+        )
         return
 
     st.subheader("Screening results")
