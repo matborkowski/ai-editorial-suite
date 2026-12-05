@@ -31,3 +31,26 @@ def test_synthetic_ui():
     app.checkbox[0].uncheck().run()
     assert not app.metric
     assert not app.file_uploader
+
+
+def test_builtin_detailed_review():
+    app_path = Path(__file__).resolve().parents[1] / "streamlit_app.py"
+    app = AppTest.from_file(app_path, default_timeout=10).run()
+    app.radio[0].set_value("Built-in detailed review").run()
+    assert not app.file_uploader
+    app.selectbox[0].select(CASES[3].filename).run()
+    app.button[0].click().run()
+    assert not app.exception
+    assert not app.error
+    assert [metric.value for metric in app.metric] == [
+        "4",
+        "Required",
+        "0",
+        "2",
+        "2",
+        "0",
+    ]
+    assert len(app.expander) == 4
+    app.radio[0].set_value("Upload DOCX").run()
+    assert not app.expander
+    assert not app.metric

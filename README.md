@@ -73,7 +73,11 @@ python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --browser.ga
 Open http://127.0.0.1:8501 if the browser does not open automatically.
 Generate sample manuscripts using `python -m examples.generate_benchmark`
 (if not already generated). Confirm synthetic classification before upload,
-select a DOCX and run screening. The UI displays only aggregate results.
+select a DOCX and run screening. Uploaded files display only aggregate results.
+Select **Built-in detailed review** to generate one of the six synthetic
+fixtures inside the application and inspect severity counts, finding descriptions,
+source quotes, verification status and editorial actions. The detailed path
+never receives uploaded bytes or user-supplied paths.
 It uses a temporary local file and does not provide a report export.
 Do not expose the server to other devices or use real manuscripts.
 See the privacy policy for upload buffering and residual risks.
@@ -90,7 +94,7 @@ Section recognition uses known English headings and Word outline levels, includi
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
-Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only aggregate UI is available.
+Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only UI is available, with aggregate uploads and detailed built-in fixture reviews.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 

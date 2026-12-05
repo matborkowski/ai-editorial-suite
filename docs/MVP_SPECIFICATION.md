@@ -54,7 +54,7 @@ The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Scie
 - Aggregate CLI output and local synthetic-only Streamlit UI; no controlled report export or persistence.
 - Provider-neutral methodology context selection, strict response schemas, source-location validation and an offline fake provider (not integrated into screening).
 
-Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, broader independent benchmarking and controlled persistence remain future work. A local aggregate UI is available for synthetic documents only.
+Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, broader independent benchmarking and controlled persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
 
 ## 3. Assessment categories
 
@@ -139,7 +139,7 @@ from positively identified contradictions.
 - Manuscript content is treated as untrusted input.
 - API credentials must not be stored in source code.
 - The current ingestion limits are 25 MiB input, 100 MiB declared uncompressed archive, 32 MiB per member and 2,048 archive members. These are not a full parser sandbox.
-- Internal reports contain source text; only the aggregate summary is intended for default CLI and UI presentation.
+- Internal reports contain source text; only the aggregate summary is intended for default CLI and uploaded-document UI presentation. Detailed display is restricted to freshly generated built-in synthetic fixtures.
 - Confidential documents and generated reports
   must not be committed to version control.
 - Reports require controlled storage and retention.

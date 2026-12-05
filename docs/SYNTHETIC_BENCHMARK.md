@@ -71,3 +71,12 @@ Exit status: 0 = exact match, 1 = any FP or FN, 2 = evaluation failure
 (no partial metrics). The output includes engine version and journal
 profile digest. Perfect results on this small designed corpus establish
 regression agreement only, not generalizable precision or recall.
+
+## Manual UI acceptance test
+
+On 2026-12-05, the owner supplied screenshots of all six upload cases
+at commit `11ff9c7`. The observed finding counts were 0, 3, 4, 4, 0, 2,
+matching the expected aggregate counts, with human verification required.
+Scope, methodology and statistics were not assessed in every case.
+This verifies the manual upload/display path on the owner's Windows
+installation, not the scientific accuracy or security of the application.

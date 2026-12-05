@@ -78,6 +78,13 @@ termination and operating system artifacts can retain data. No caching,
 report persistence, external model calls or download are implemented by
 the app. Aggregate results are displayed for the current run only.
 
+A separate built-in detailed review selects a fixed fixture identifier from
+the benchmark corpus, generates the document inside the server and returns
+an explicit projection of findings and evidence for display. It accepts no
+uploaded bytes or user-supplied paths. Uploaded documents remain aggregate-only.
+Detailed views include synthetic source quotes, not real manuscript data.
+Fixture annotations are clearly separated from actual engine findings.
+
 Project settings bind the server to loopback, cap uploads at 25 MiB,
 disable usage statistics, retain CORS/XSRF protections and suppress
 detailed client errors. Settings may be overridden externally; this is
