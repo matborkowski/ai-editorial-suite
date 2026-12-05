@@ -30,7 +30,9 @@ def show_summary(summary):
 
 
 def show_builtin():
-    st.info("Detailed review uses only freshly generated, built-in synthetic documents.")
+    st.info(
+        "Detailed review uses only freshly generated, built-in synthetic documents."
+    )
     case = st.selectbox("Benchmark manuscript", [item.filename for item in CASES])
     if not st.button("Run detailed screening"):
         return
