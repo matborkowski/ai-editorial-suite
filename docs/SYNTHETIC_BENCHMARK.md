@@ -40,3 +40,34 @@ review of the expected annotations, not automatic regeneration from
 observed findings. Future evaluation needs diverse documents, independently
 annotated issues, explicit matching criteria and held-out examples.
 No confidential documents or reports should be committed.
+
+## Deterministic evaluation
+
+```powershell
+python -m examples.evaluate_benchmark
+```
+
+The evaluator generates a fresh corpus in a temporary directory, invokes
+the authorized demo pipeline, and emits JSON with per-case matches,
+unexpected findings, missed findings and micro-averaged metrics. It does
+not accept user-supplied documents, persist reports or call external APIs.
+
+Matching is exact by finding identifier within each document. The same
+identifier in two documents counts twice. All returned findings, including
+informational findings, participate in this strict regression comparison.
+TP, FP and FN are respectively the intersection, observed-only and
+expected-only identifiers. Precision = TP/(TP+FP), recall = TP/(TP+FN),
+and F1 = 2TP/(2TP+FP+FN). Undefined ratios are JSON null. True negatives,
+accuracy and specificity are not defined because there is no enumerated
+universe of negative findings. Overall metrics use summed counts, not
+averages of per-document ratios.
+
+Expected baseline: TP=13, FP=0, FN=0. Case 05's three scientific issues
+are explicitly outside the deterministic denominator. Matching IDs does
+not validate scientific correctness, severity, evidence or recommendations.
+The companion regression tests verify evidence status separately.
+
+Exit status: 0 = exact match, 1 = any FP or FN, 2 = evaluation failure
+(no partial metrics). The output includes engine version and journal
+profile digest. Perfect results on this small designed corpus establish
+regression agreement only, not generalizable precision or recall.
