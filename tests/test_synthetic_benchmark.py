@@ -5,12 +5,12 @@ import pytest
 from examples.generate_benchmark import CASES, generate_benchmark, main
 from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
-from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
     EvidenceStatus,
 )
+from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 
 

@@ -91,7 +91,9 @@ def build_manuscript(case: BenchmarkCase):
     doc.add_heading(title, level=0)
 
     abstract = (
-        "This fictional study illustrates palladium determination." if formal else ABSTRACT
+        "This fictional study illustrates palladium determination."
+        if formal
+        else ABSTRACT
     )
     if complex_case:
         doc.add_paragraph("Abstract: " + abstract)
