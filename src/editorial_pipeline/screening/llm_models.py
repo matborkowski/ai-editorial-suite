@@ -4,7 +4,7 @@ The model is not allowed to assign finding IDs or evidence verification
 statuses. Those are application responsibilities.
 """
 
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -53,6 +53,7 @@ class LLMFinding(BaseModel):
     )
 
     severity: Severity
+    finding_kind: Literal["observed_issue", "missing_information"] = "observed_issue"
     title: str = Field(min_length=1, max_length=300)
     description: str = Field(min_length=1, max_length=4000)
     source_references: tuple[LLMSourceReference, ...] = Field(
@@ -114,13 +115,20 @@ def validate_response_against_context(
     if not set(response.assessed_block_ids).issubset(supplied_ids):
         raise ValueError("Assessment references a block not supplied to the model")
 
+    assessed_ids = set(response.assessed_block_ids)
     for finding in response.findings:
+        if not assessed_ids:
+            raise ValueError("Findings require an assessed source area")
+        if finding.finding_kind == "observed_issue" and not finding.source_references:
+            raise ValueError("Observed issue requires a source reference")
         for reference in finding.source_references:
             source = allowed_blocks.get(reference.block_id)
             if source is None:
                 raise ValueError(
                     "Source reference points to a block not supplied to the model"
                 )
+            if reference.block_id not in assessed_ids:
+                raise ValueError("Source reference is not in the assessed blocks")
             if reference.end_offset > len(source):
                 raise ValueError("Source reference exceeds the supplied block length")
 
@@ -137,6 +145,7 @@ def to_category_assessment(
             finding_id=f"LLM-METH-{index:04d}",
             category=AssessmentCategory.METHODOLOGY,
             severity=item.severity,
+            finding_kind=item.finding_kind,
             title=item.title,
             description=item.description,
             source_references=[
