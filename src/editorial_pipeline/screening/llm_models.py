@@ -4,6 +4,8 @@ The model is not allowed to assign finding IDs or evidence verification
 statuses. Those are application responsibilities.
 """
 
+from typing import Annotated
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
@@ -17,6 +19,16 @@ from src.editorial_pipeline.screening_models import (
 )
 
 
+MAX_FINDINGS = 64
+MAX_REFERENCES_PER_FINDING = 16
+MAX_ASSESSED_BLOCKS = 1024
+MAX_LIMITATIONS = 64
+MAX_RESPONSE_BYTES = 256 * 1024
+
+BlockIdentifier = Annotated[str, Field(min_length=1, max_length=128)]
+LimitationText = Annotated[str, Field(min_length=1, max_length=1000)]
+
+
 class LLMSourceReference(BaseModel):
     """A source pointer; manuscript wording is never copied into the finding."""
 
@@ -24,7 +36,7 @@ class LLMSourceReference(BaseModel):
         extra="forbid", strict=True, frozen=True, revalidate_instances="always"
     )
 
-    block_id: str = Field(min_length=1)
+    block_id: BlockIdentifier
     start_offset: int = Field(ge=0)
     end_offset: int = Field(gt=0)
     rationale: str = Field(min_length=1, max_length=1000)
@@ -44,7 +56,9 @@ class LLMFinding(BaseModel):
     severity: Severity
     title: str = Field(min_length=1, max_length=300)
     description: str = Field(min_length=1, max_length=4000)
-    source_references: tuple[LLMSourceReference, ...] = ()
+    source_references: tuple[LLMSourceReference, ...] = Field(
+        default=(), max_length=MAX_REFERENCES_PER_FINDING
+    )
     recommended_action: str = Field(min_length=1, max_length=2000)
 
 
@@ -57,9 +71,13 @@ class LLMAssessmentResponse(BaseModel):
 
     status: AssessmentStatus
     summary: str = Field(default="", max_length=4000)
-    findings: tuple[LLMFinding, ...] = ()
-    assessed_block_ids: tuple[str, ...] = ()
-    limitations: tuple[str, ...] = ()
+    findings: tuple[LLMFinding, ...] = Field(default=(), max_length=MAX_FINDINGS)
+    assessed_block_ids: tuple[BlockIdentifier, ...] = Field(
+        default=(), max_length=MAX_ASSESSED_BLOCKS
+    )
+    limitations: tuple[LimitationText, ...] = Field(
+        default=(), max_length=MAX_LIMITATIONS
+    )
 
     @model_validator(mode="after")
     def validate_status_and_ids(self):
@@ -79,6 +97,9 @@ class LLMAssessmentResponse(BaseModel):
             and self.findings
         ):
             raise ValueError("Assessment status is incompatible with findings")
+
+        if len(self.model_dump_json().encode("utf-8")) > MAX_RESPONSE_BYTES:
+            raise ValueError("Response byte limit exceeded")
 
         return self
 
