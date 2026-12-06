@@ -106,9 +106,7 @@ def test_rejects_excessive_block_count():
 
 def test_rejects_oversized_block():
     with pytest.raises(ValidationError):
-        build_methodology_request(
-            context(block(text="x" * (MAX_BLOCK_CHARACTERS + 1)))
-        )
+        build_methodology_request(context(block(text="x" * (MAX_BLOCK_CHARACTERS + 1))))
 
 
 def test_accepts_exact_aggregate_character_limit():
@@ -137,9 +135,7 @@ def test_rejects_aggregate_character_overflow_without_truncation():
 def test_rejects_excessive_serialized_byte_size():
     # JSON escapes control characters, making the payload larger than its
     # character count. Each individual block remains within its limit.
-    blocks = [
-        block(str(index), "\x01" * MAX_BLOCK_CHARACTERS) for index in range(3)
-    ]
+    blocks = [block(str(index), "\x01" * MAX_BLOCK_CHARACTERS) for index in range(3)]
     with pytest.raises(ValidationError, match="byte limit"):
         build_methodology_request(context(*blocks))
 
