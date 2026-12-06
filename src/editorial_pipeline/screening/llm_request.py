@@ -15,7 +15,7 @@ from src.editorial_pipeline.screening.context_builder import (
 from src.editorial_pipeline.screening_models import BlockType
 
 PROMPT_VERSION = "methodology-v1"
-RESPONSE_SCHEMA_VERSION = "methodology-response-v1"
+RESPONSE_SCHEMA_VERSION = "methodology-response-v2"
 
 # Conservative offline MVP limits, not a model-specific token budget.
 MAX_BLOCKS = 1024
@@ -116,7 +116,7 @@ class MethodologyRequest(BaseModel):
     )
 
     prompt_version: Literal["methodology-v1"] = PROMPT_VERSION
-    response_schema_version: Literal["methodology-response-v1"] = (
+    response_schema_version: Literal["methodology-response-v2"] = (
         RESPONSE_SCHEMA_VERSION
     )
     source_data: MethodologySourceData = Field(repr=False)
