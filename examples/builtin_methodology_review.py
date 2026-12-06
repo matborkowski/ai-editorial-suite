@@ -11,6 +11,7 @@ from examples.benchmark_methodology import (
 )
 from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
+from src.editorial_pipeline.screening.context_builder import build_methodology_context
 from src.editorial_pipeline.screening.llm_provider import FakeLLMProvider
 from src.editorial_pipeline.screening_models import AssessmentCategory
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
@@ -41,7 +42,10 @@ def screen_builtin_methodology(case_id: str) -> dict:
         excluded_id = next(
             block.block_id for block in extracted.text_blocks if block.text == EXCLUDED
         )
-        provider = FakeLLMProvider(build_response(case_id, source_id, excluded_id))
+        assessed_ids = build_methodology_context(extracted).block_ids
+        provider = FakeLLMProvider(
+            build_response(case_id, source_id, excluded_id, assessed_ids)
+        )
         result = ScreeningPipeline(methodology_provider=provider).run(
             path,
             ProcessingRequest(classification="synthetic", mode="demo"),
@@ -62,6 +66,11 @@ def screen_builtin_methodology(case_id: str) -> dict:
     return {
         "summary": result.to_summary(),
         "partial": result.status == PipelineStatus.PARTIAL,
+        "error_code": (
+            result.methodology_error_code.value
+            if result.methodology_error_code is not None
+            else None
+        ),
         "methodology_status": assessment.status.value,
         "assessment_summary": assessment.summary,
         "limitations": tuple(assessment.limitations),
@@ -74,6 +83,7 @@ def screen_builtin_methodology(case_id: str) -> dict:
             {
                 "id": finding.finding_id,
                 "severity": finding.severity.value,
+                "finding_kind": finding.finding_kind,
                 "title": finding.title,
                 "description": finding.description,
                 "recommended_action": finding.recommended_action,
