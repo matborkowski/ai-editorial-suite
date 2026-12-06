@@ -17,6 +17,7 @@ from src.editorial_pipeline.screening.llm_models import (
     LLMAssessmentResponse,
     to_category_assessment,
 )
+from src.editorial_pipeline.screening.llm_output_guard import LLMOutputGuard
 from src.editorial_pipeline.screening.llm_provider import LLMProvider
 from src.editorial_pipeline.screening.llm_request import build_methodology_request
 from src.editorial_pipeline.screening_models import (
@@ -96,6 +97,7 @@ def _assess_methodology(
     if type(response) is not LLMAssessmentResponse:
         raise ValueError("Invalid methodology response type")
     response = LLMAssessmentResponse.model_validate(response)
+    LLMOutputGuard().validate(response, envelope)
     assessed = set(response.assessed_block_ids)
     if (
         response.status
