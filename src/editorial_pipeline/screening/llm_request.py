@@ -14,8 +14,8 @@ from src.editorial_pipeline.screening.context_builder import (
 )
 from src.editorial_pipeline.screening_models import BlockType
 
-PROMPT_VERSION = "methodology-v1"
-RESPONSE_SCHEMA_VERSION = "methodology-response-v2"
+PROMPT_VERSION = "methodology-v2"
+RESPONSE_SCHEMA_VERSION = "methodology-response-v3"
 
 # Conservative offline MVP limits, not a model-specific token budget.
 MAX_BLOCKS = 1024
@@ -44,8 +44,11 @@ journal-scope assessment.
 Return only a structured response matching the supplied response schema.
 Use only supplied block identifiers. Source offsets are zero-based Unicode
 character indices with an exclusive end; refer to the unchanged block text.
-Report the assessed block identifiers. For missing information, identify the
-assessed source area and explain the limitation without fabricating a citation.
+Report the assessed block identifiers. Classify each finding as observed_issue
+or missing_information. An observed issue requires a source reference within
+an assessed block. For missing information, identify the assessed source area
+and explain the limitation without fabricating a citation. Use no_issues_detected
+only when all supplied blocks were assessed.
 Paraphrase; do not reproduce manuscript wording in any free-text field.
 Do not assign finding IDs or evidence verification statuses.
 Use insufficient_information when the source is inadequate for assessment.
@@ -115,8 +118,8 @@ class MethodologyRequest(BaseModel):
         extra="forbid", strict=True, frozen=True, revalidate_instances="always"
     )
 
-    prompt_version: Literal["methodology-v1"] = PROMPT_VERSION
-    response_schema_version: Literal["methodology-response-v2"] = (
+    prompt_version: Literal["methodology-v2"] = PROMPT_VERSION
+    response_schema_version: Literal["methodology-response-v3"] = (
         RESPONSE_SCHEMA_VERSION
     )
     source_data: MethodologySourceData = Field(repr=False)
