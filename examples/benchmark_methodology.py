@@ -142,9 +142,7 @@ def build_document(path: Path) -> None:
     doc.save(path)
 
 
-def build_response(
-    case_id: str, source_id: str, excluded_id: str
-) -> LLMAssessmentResponse:
+def build_response(case_id: str, source_id: str, excluded_id: str) -> LLMAssessmentResponse:
     if case_id in {"no_issues", "public_denied"}:
         return LLMAssessmentResponse(
             status=AssessmentStatus.NO_ISSUES_DETECTED,
@@ -253,10 +251,7 @@ def run_case(case: MethodologyCase) -> BenchmarkResult:
                 "reference_verification",
                 all(ref.status == EvidenceStatus.VERIFIED for ref in refs),
             ),
-            (
-                "no_source_quotes",
-                all(not item.evidence for item in assessment.findings),
-            ),
+            ("no_source_quotes", all(not item.evidence for item in assessment.findings)),
             (
                 "provenance",
                 (assessment.provenance is not None) == case.expected_simulated,
@@ -292,7 +287,9 @@ def run_case(case: MethodologyCase) -> BenchmarkResult:
                 "context_minimization",
                 provider.last_request is None
                 or excluded_id
-                not in {block.block_id for block in provider.last_request.source_data.blocks},
+                not in {
+                    block.block_id for block in provider.last_request.source_data.blocks
+                },
             ),
         ]
     )
