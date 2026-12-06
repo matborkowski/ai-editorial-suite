@@ -1,9 +1,9 @@
 # AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.2.2
+Version: 0.2.3
 Status: Target MVP specification with implemented baseline
-Date: 2026-12-03
+Date: 2026-12-06
 
 ## 1. Project objective
 
@@ -52,7 +52,7 @@ The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Scie
 - Configurable immutable journal profile; deterministic completeness, formal requirements and figure/table consistency checks.
 - Independent evidence verification, internal structured reports, rules version and canonical journal-config SHA-256 digest.
 - Aggregate CLI output and local synthetic-only Streamlit UI; no controlled report export or persistence.
-- Provider-neutral methodology context selection, strict response schemas, source-location validation and an offline fake provider (not integrated into screening).
+- Opt-in synthetic-only methodology simulation integrated into screening, with bounded versioned requests/responses, provenance, source validation, overlap guard and partial-processing behavior.
 
 Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, broader independent benchmarking and controlled persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
 
@@ -78,7 +78,7 @@ the manuscript type and journal policy.
 7. Controlled report persistence
 8. Human editorial verification
 
-The target architecture combines deterministic rules and language models. Currently only deterministic screening is connected to the authorized pipeline. The CLI returns an aggregate summary; persistence and the hybrid integration remain outstanding.
+The target architecture combines deterministic rules and language models. Deterministic screening is the default. An optional offline fake provider contributes methodology findings before final evidence verification; rejected simulations preserve deterministic findings with PARTIAL status. The CLI remains deterministic and aggregate-only. Real-provider integration and persistence remain outstanding.
 
 ## 5. Core data models
 
@@ -90,7 +90,8 @@ The target architecture combines deterministic rules and language models. Curren
 - ScreeningReport
 - ReportProvenance
 - ScreeningSummary
-- SourceReference (for future LLM findings)
+- SourceReference (non-quoting methodology pointers)
+- AssessmentProvenance (simulated assessment metadata)
 
 ## 6. Finding severity
 
@@ -127,7 +128,7 @@ Each finding should contain:
 - Recommended editorial action
 
 Missing information must be reported separately
-from positively identified contradictions.
+from positively identified contradictions. Simulated findings identify their kind; observed issues require an assessed source reference. Missing-information findings require an assessed source area but may omit a specific pointer. A no-issues response with incomplete source coverage becomes INSUFFICIENT_INFORMATION.
 
 ## 9. Privacy and security
 
@@ -179,6 +180,8 @@ Evaluation will use synthetic manuscripts and
 appropriately licensed public scientific documents
 with independently annotated reference findings.
 
+The eight-scenario offline contract benchmark checks technical behavior only; it cannot measure scientific accuracy because responses are predefined.
+
 ## 12. Testing requirements
 
 - Unit tests must run without API credentials.
@@ -190,6 +193,8 @@ with independently annotated reference findings.
 - Privacy controls must be explicitly tested.
 
 CI runs the regression suite and synthetic demo on Windows and Ubuntu, Python 3.11 and 3.14; Ruff lint/format and combined statement/branch coverage (minimum 95%) are blocking checks. pip-audit checks resolved MVP dependencies on Linux/Python 3.11. Verified baseline: 608 tests, 97.46% scoped coverage, six successful jobs at [b553e33](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202). No real provider credentials are required.
+
+Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
 
 ## 13. Definition of done (target, not yet satisfied)
 
