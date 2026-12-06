@@ -5,7 +5,11 @@ from src.editorial_pipeline.screening.llm_provider import (
     LLMProvider,
 )
 from src.editorial_pipeline.screening.llm_request import build_methodology_request
-from src.editorial_pipeline.screening_models import AssessmentStatus, BlockType, TextBlock
+from src.editorial_pipeline.screening_models import (
+    AssessmentStatus,
+    BlockType,
+    TextBlock,
+)
 
 
 def test_fake_provider_implements_provider_protocol():
