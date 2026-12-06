@@ -1,5 +1,6 @@
 import logging
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -20,6 +21,7 @@ from src.editorial_pipeline.screening.llm_provider import LLMProvider
 from src.editorial_pipeline.screening.llm_request import build_methodology_request
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
+    AssessmentProvenance,
     AssessmentStatus,
     CategoryAssessment,
     JournalConfig,
@@ -48,6 +50,12 @@ class ScreeningSummary(BaseModel):
     )
 
 
+class SimulatedScreeningSummary(ScreeningSummary):
+    """Aggregate output explicitly marked as a simulated methodology result."""
+
+    methodology_simulated: Literal[True] = True
+
+
 class ScreeningPipelineResult(BaseModel):
     ingestion: PipelineResult
     status: PipelineStatus
@@ -61,7 +69,13 @@ class ScreeningPipelineResult(BaseModel):
             if self.status in {PipelineStatus.COMPLETED, PipelineStatus.PARTIAL}
             else None
         )
-        return ScreeningSummary(
+        summary_type = (
+            SimulatedScreeningSummary
+            if report is not None
+            and any(item.provenance is not None for item in report.assessments)
+            else ScreeningSummary
+        )
+        return summary_type(
             status=self.status,
             total_findings=report.total_findings if report is not None else 0,
             assessment_statuses={a.category: a.status for a in report.assessments}
@@ -103,7 +117,19 @@ def _assess_methodology(
     assessment.limitations.append(
         "Fake provider returns predefined data, not scientific reasoning."
     )
-    return assessment
+    if len(assessed) < len(envelope.source_data.blocks):
+        assessment.limitations.append(
+            "The response identifies only a subset of supplied blocks as assessed."
+        )
+    return CategoryAssessment(
+        **assessment.model_dump(exclude={"provenance"}),
+        provenance=AssessmentProvenance(
+            prompt_version=envelope.prompt_version,
+            response_schema_version=envelope.response_schema_version,
+            supplied_block_count=len(envelope.source_data.blocks),
+            assessed_block_count=len(assessed),
+        ),
+    )
 
 
 def _replace_methodology(
