@@ -84,6 +84,7 @@ class Finding(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
     source_references: list[SourceReference] = Field(default_factory=list)
     recommended_action: str = Field(min_length=1)
+    finding_kind: Literal["observed_issue", "missing_information"] | None = None
 
 
 class ManuscriptData(BaseModel):
