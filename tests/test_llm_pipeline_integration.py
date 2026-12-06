@@ -281,3 +281,30 @@ def test_empty_context_does_not_invoke_provider(manuscript, request_demo, config
 
     assert result.status == PipelineStatus.PARTIAL
     assert provider.call_count == 0
+
+
+def test_copied_source_rejects_simulation_and_preserves_rules(
+    manuscript, request_demo, config, caplog
+):
+    source = (
+        "Synthetic specimens were prepared independently from multiple batches "
+        "before measurements were obtained under controlled temperature conditions."
+    )
+    manuscript.text_blocks[0].text = source
+    baseline = ScreeningPipeline().run("synthetic.docx", request_demo, config)
+    response = make_response().model_copy(update={"summary": source.upper()})
+    provider = FakeLLMProvider(response)
+    with caplog.at_level(logging.WARNING):
+        result = ScreeningPipeline(methodology_provider=provider).run(
+            "synthetic.docx", request_demo, config
+        )
+
+    assert result.status == PipelineStatus.PARTIAL
+    assert provider.call_count == 1
+    assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
+    assert methodology(result.report).provenance is None
+    assert result.report.total_findings == baseline.report.total_findings
+    assert source.upper() not in result.report.model_dump_json()
+    assert source.upper() not in caplog.text
+    assert source.upper() not in str(result.error)
+    assert "methodology_simulated" not in result.to_summary().model_dump()
