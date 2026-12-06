@@ -86,7 +86,9 @@ def show_methodology():
         "invalid_offset": "Reject an invalid source range",
         "copied_source": "Reject reproduced source text",
     }
-    case = st.selectbox("Methodology scenario", SCENARIOS, format_func=labels.__getitem__)
+    case = st.selectbox(
+        "Methodology scenario", SCENARIOS, format_func=labels.__getitem__
+    )
     if not st.button("Run methodology simulation"):
         return
     try:
@@ -99,7 +101,9 @@ def show_methodology():
     summary = result["summary"]
     columns = st.columns(3)
     simulated_count = len(result["findings"])
-    columns[0].metric("Deterministic findings", summary.total_findings - simulated_count)
+    columns[0].metric(
+        "Deterministic findings", summary.total_findings - simulated_count
+    )
     columns[1].metric("Simulated findings", simulated_count)
     columns[2].metric("Total findings", summary.total_findings)
     st.caption("Human verification: Required")
