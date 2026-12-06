@@ -59,8 +59,7 @@ def response(**updates):
         SOURCE.upper(),
         SOURCE.replace(" ", " \n-- "),
         "".join(
-            chr(ord(char) + 0xFEE0) if "!" <= char <= "~" else char
-            for char in SOURCE
+            chr(ord(char) + 0xFEE0) if "!" <= char <= "~" else char for char in SOURCE
         ),
     ],
 )
