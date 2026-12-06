@@ -42,3 +42,11 @@ def test_missing_reports_fail_contract(monkeypatch):
     result = benchmark.run_case(benchmark.CASES[0])
     assert not result.passed
     assert ("reports_available", False) in result.checks
+
+
+def test_valid_reference_points_to_replicate_claim():
+    response = benchmark.build_response("valid_reference", "B1", "B2", ("B1",))
+    ref = response.findings[0].source_references[0]
+    assert benchmark.SOURCE[ref.start_offset : ref.end_offset] == (
+        "The repeated measurements were treated as independent experimental units."
+    )
