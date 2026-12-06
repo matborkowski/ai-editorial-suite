@@ -28,6 +28,11 @@ def test_builtin_methodology(case_id, status, count):
     )
     if not partial:
         assert result["provenance"]["method"] == "simulated"
+        assert result["error_code"] is None
+    elif case_id == "copied_source":
+        assert result["error_code"] == "output_rejected"
+    else:
+        assert result["error_code"] == "invalid_response"
     for finding in result["findings"]:
         assert "evidence" not in finding
         for reference in finding["references"]:
@@ -35,8 +40,10 @@ def test_builtin_methodology(case_id, status, count):
             assert "quote" not in reference
     if case_id == "valid_reference":
         assert len(result["findings"][0]["references"]) == 1
+        assert result["findings"][0]["finding_kind"] == "observed_issue"
     if case_id == "missing_information":
         assert not result["findings"][0]["references"]
+        assert result["findings"][0]["finding_kind"] == "missing_information"
 
 
 @pytest.mark.parametrize("case_id", ["../private.docx", b"upload", "public_denied"])
