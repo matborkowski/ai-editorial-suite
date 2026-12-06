@@ -12,6 +12,7 @@ from docx import Document
 
 from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
+from src.editorial_pipeline.screening.context_builder import build_methodology_context
 from src.editorial_pipeline.screening.llm_models import (
     LLMAssessmentResponse,
     LLMFinding,
@@ -143,12 +144,12 @@ def build_document(path: Path) -> None:
 
 
 def build_response(
-    case_id: str, source_id: str, excluded_id: str
+    case_id: str, source_id: str, excluded_id: str, assessed_ids: tuple[str, ...]
 ) -> LLMAssessmentResponse:
     if case_id in {"no_issues", "public_denied"}:
         return LLMAssessmentResponse(
             status=AssessmentStatus.NO_ISSUES_DETECTED,
-            assessed_block_ids=(source_id,),
+            assessed_block_ids=assessed_ids,
             summary="Predefined response for contract testing only.",
         )
     if case_id == "copied_source":
@@ -165,6 +166,7 @@ def build_response(
             findings=(
                 LLMFinding(
                     severity=Severity.MINOR,
+                    finding_kind="missing_information",
                     title="Unclear study design",
                     description="The number of independent units is unclear.",
                     recommended_action="Clarify the experimental design.",
@@ -177,7 +179,10 @@ def build_response(
         "unknown_reference": "UNSUPPLIED",
         "excluded_reference": excluded_id,
     }.get(case_id, source_id)
-    end = len(SOURCE) + 1 if case_id == "invalid_offset" else 9
+    start = SOURCE.index("The repeated measurements")
+    end = len(SOURCE) + 1 if case_id == "invalid_offset" else len(SOURCE)
+    if case_id == "excluded_reference":
+        start, end = 0, len(EXCLUDED)
     return LLMAssessmentResponse(
         status=AssessmentStatus.ISSUES_DETECTED,
         assessed_block_ids=(reference_id,),
@@ -190,7 +195,7 @@ def build_response(
                 source_references=(
                     LLMSourceReference(
                         block_id=reference_id,
-                        start_offset=0,
+                        start_offset=start,
                         end_offset=end,
                         rationale="Review this methodological passage.",
                     ),
@@ -212,7 +217,10 @@ def run_case(case: MethodologyCase) -> BenchmarkResult:
         excluded_id = next(
             block.block_id for block in extracted.text_blocks if block.text == EXCLUDED
         )
-        provider = FakeLLMProvider(build_response(case.case_id, source_id, excluded_id))
+        assessed_ids = build_methodology_context(extracted).block_ids
+        provider = FakeLLMProvider(
+            build_response(case.case_id, source_id, excluded_id, assessed_ids)
+        )
         request = (
             ProcessingRequest(classification="public", processing_authorized=True)
             if case.case_id == "public_denied"
