@@ -18,7 +18,6 @@ from src.editorial_pipeline.screening_models import (
     SourceReference,
 )
 
-
 MAX_FINDINGS = 64
 MAX_REFERENCES_PER_FINDING = 16
 MAX_ASSESSED_BLOCKS = 1024
