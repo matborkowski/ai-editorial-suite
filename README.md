@@ -10,7 +10,7 @@ Experimental Python toolkit for human-in-the-loop pre-desk review of scientific 
 - Independent verification of legacy deterministic text evidence and non-quoting source-location references.
 - Structured findings; scope, methodology and statistics are not assessed by the deterministic engine.
 
-A provider-neutral foundation for future LLM methodology assessment is under development (context selection, strict response models, source-location validation and an offline fake provider). No real LLM provider is connected and no external model calls are made. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
+An opt-in offline methodology simulation is integrated with the screening pipeline. It uses a versioned request, bounded structured response, a synthetic-only authorization boundary, source validation, an overlap guard and assessment provenance. The fake provider returns predefined responses, not scientific reasoning. No real LLM provider is connected and no external model calls are made. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
 
 ## Installation and tests
 
@@ -44,6 +44,8 @@ Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on Ruff
 
 A separate CI job uses pip-audit to check the resolved MVP dependency set for known vulnerabilities. It requires network access and fails on audit errors or known vulnerabilities. This audit resolves the requirements on Linux/Python 3.11; it is not a lockfile, a cross-platform audit or a complete security assessment. No manuscript data is used for these checks.
 
+Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
+
 ## Journal profile
 
 The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and synthetic demonstration load the same validated profile. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
@@ -54,6 +56,7 @@ Journal profiles are immutable after validation, reject unknown fields, and requ
 
 ```powershell
 python -m examples.demo_deterministic
+python -m examples.benchmark_methodology
 python main_editorial.py --path samples/synthetic.docx --classification synthetic
 ```
 
@@ -79,6 +82,8 @@ fixtures inside the application and inspect severity counts, finding description
 source quotes, verification status and editorial actions. The detailed path
 never receives uploaded bytes or user-supplied paths.
 It uses a temporary local file and does not provide a report export.
+Select **Built-in methodology simulation** for five fixed scenarios, including accepted source references and rejected responses. The UI separates deterministic and simulated counts and shows reported source coverage, finding types, source offsets, provenance and sanitized failure codes. This mode never receives uploads. The eight-scenario technical benchmark checks the integration contract, not model accuracy.
+
 Do not expose the server to other devices or use real manuscripts.
 See the privacy policy for upload buffering and residual risks.
 
@@ -94,7 +99,7 @@ Section recognition uses known English headings and Word outline levels, includi
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
-Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Future LLM findings use block identifiers and character offsets rather than a quotation field; preventing source reproduction in free-text model output remains an integration requirement. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only UI is available, with aggregate uploads and detailed built-in fixture reviews.
+Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Simulated methodology findings use block identifiers and character offsets rather than a quotation field. Observed issues require a reference within an assessed block; missing-information findings may omit a specific reference but require an assessed source area. Incomplete coverage downgrades a no-issues response to insufficient information. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters; short disclosures, paraphrases and encoded text may pass. It is not a data-loss prevention system. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only UI is available, with aggregate uploads and detailed built-in fixture reviews.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 
