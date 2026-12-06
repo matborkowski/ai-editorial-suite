@@ -135,9 +135,7 @@ def _assess_methodology(
         context = build_methodology_context(manuscript)
         envelope = build_methodology_request(context)
     except Exception:
-        raise MethodologyAssessmentError(
-            MethodologyErrorCode.INVALID_CONTEXT
-        ) from None
+        raise MethodologyAssessmentError(MethodologyErrorCode.INVALID_CONTEXT) from None
 
     try:
         response = invoke_demo_methodology(provider, envelope, request, config)
