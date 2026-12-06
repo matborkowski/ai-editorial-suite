@@ -64,7 +64,10 @@ def test_builtin_methodology_simulation():
     app.button[0].click().run()
     assert not app.exception
     assert not app.error
-    assert len(app.expander) == 1
+    assert len(app.expander) == 2
+    assert [metric.value for metric in app.metric] == ["8", "1", "9"]
+    assert any("Reported source coverage: 1 / 2 blocks" == t.value for t in app.text)
+    assert any("Finding type: observed issue" == c.value for c in app.caption)
     assert any("VERIFIED" in item.value for item in app.text)
     assert any("provider_id: fake" == item.value for item in app.text)
     assert any("predefined" in item.value for item in app.warning)
@@ -82,5 +85,7 @@ def test_builtin_methodology_rejection():
     assert not app.exception
     assert not app.error
     assert not app.expander
+    assert [metric.value for metric in app.metric] == ["8", "0", "8"]
+    assert any("Failure code: output_rejected" == item.value for item in app.text)
     assert any("Pipeline status: PARTIAL" == item.value for item in app.text)
     assert any("Deterministic results were preserved" in w.value for w in app.warning)
