@@ -1,8 +1,8 @@
 # AI Editorial Suite — Privacy and Security Policy
 
-**Version:** 0.2.0  
-**Date:** 2026-12-03  
-**Status:** Implemented deterministic demo controls; confidential deployment not approved.
+**Version:** 0.2.1  
+**Date:** 2026-12-06  
+**Status:** Implemented deterministic and offline simulation controls; confidential deployment not approved.
 
 ## 1. Purpose and scope
 
@@ -48,6 +48,8 @@ The API and local policy decisions do not create an AI connection. Programmatic 
 - DOCX preflight uses one bounded snapshot: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member, 2,048 members. Duplicate member names, encrypted members and unsupported compression are rejected.
 - Abstract and keyword metadata cannot reopen front matter after a recognized body or unknown structural heading. Unknown or ambiguous structural sections are left unassigned; methodology context selection includes only explicitly allowed sections and excludes unknown blocks.
 - The provider-neutral schema rejects unexpected response fields and validates source IDs and offsets against the supplied context. The fake provider makes no network requests.
+- The optional methodology invocation boundary re-evaluates policy and allows only declared synthetic DEMO material and the exact built-in fake provider, regardless of permissive API or local flags.
+- Versioned bounded request and response schemas, assessed-block checks, application-assigned provenance and sanitized partial failure codes are implemented. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters, but cannot prevent all source reproduction or leakage.
 
 These are application-level controls; they do not sandbox Python, authenticate users, prevent direct calls to low-level utilities or establish complete resource isolation. Frozen models and validated declarations do not establish trusted authorization.
 
@@ -57,9 +59,9 @@ Supported flow: request and journal profile → policy decision → bounded DOCX
 
 Source content is retained in process memory in extracted blocks, sections, full text and other manuscript fields. Internal deterministic reports can contain the manuscript title and source quotations. Metadata evidence is limited to 240 characters per excerpt; structural consistency evidence retains entire source paragraphs. This is intentional for human traceability and is not an export-safe representation.
 
-The ingestion result excludes its manuscript field from default serialization and repr. This does not redact internal reports, arbitrary debugging output or direct access to the manuscript object. Use `to_summary()` for aggregate presentation only; it exposes status, finding count, mandatory human-verification flag and category statuses. Do not serialize or publish the complete internal result.
+The ingestion result excludes its manuscript field from default serialization and repr. This does not redact internal reports, arbitrary debugging output or direct access to the manuscript object. Use `to_summary()` for aggregate presentation only; it exposes status, finding count, mandatory human-verification flag and category statuses. Accepted simulated summaries additionally expose a simulation marker and supplied/reported-assessed block counts. Do not serialize or publish the complete internal result.
 
-The supported CLI and UI do not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last context in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
+The supported CLI and UI do not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last request and predefined response in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
 
 The synthetic demo generates its own test document and may display synthetic findings and evidence; it is not a safe template for displaying confidential reports.
 
@@ -85,6 +87,8 @@ uploaded bytes or user-supplied paths. Uploaded documents remain aggregate-only.
 Detailed views include synthetic source quotes, not real manuscript data.
 Fixture annotations are clearly separated from actual engine findings.
 
+A third UI mode selects only fixed built-in synthetic methodology scenarios and displays an explicit projection of predefined findings, source pointers, provenance and failure codes. It accepts no uploaded data or caller-selected provider. Rejected simulation output is not presented; deterministic counts are preserved.
+
 Project settings bind the server to loopback, cap uploads at 25 MiB,
 disable usage statistics, retain CORS/XSRF protections and suppress
 detailed client errors. Settings may be overridden externally; this is
@@ -106,7 +110,7 @@ Use synthetic fixtures in GitHub, CI, issue trackers, chat tools and development
 - Controlled report display/export, secure persistence, retention and deletion, audit records and incident response.
 - Independent security and privacy assessment, scientific benchmarking, human oversight and documented institutional approval.
 
-No real provider adapter, prompt execution, transfer-boundary check, controlled export or scientific LLM assessment is implemented.
+No real provider adapter, actual model prompt execution, actual network transfer-boundary check, controlled export or scientific LLM assessment is implemented. The offline invocation gate is not proof of source classification or organizational approval.
 
 ## 9. Threats and residual risks
 
@@ -119,6 +123,8 @@ Local execution alone does not guarantee confidentiality. Dependency auditing re
 At commit [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b553e339658bb5217ac49d395deb0a8918e4a6c8), [PR CI run 47169981202](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202) passed all six jobs on 2026-12-03: 608 regression tests, Ruff lint and formatting, 97.46% combined statement/branch coverage in the scoped quality job (95% threshold), and no known vulnerabilities reported by pip-audit for the resolved MVP dependencies on Linux/Python 3.11. The policy matrix covers 192 combinations; further tests cover authorization enforcement, configuration validation, extraction limits and sanitized errors.
 
 These tests evaluate implemented behavior, not organizational permissions, legal compliance, production isolation, or scientific assessment accuracy.
+
+Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
 
 ## 11. Responsibility
 
