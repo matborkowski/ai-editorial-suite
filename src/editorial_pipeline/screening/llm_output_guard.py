@@ -65,8 +65,7 @@ class LLMOutputGuard:
             return
 
         source_windows = {
-            source[index : index + width]
-            for index in range(len(source) - width + 1)
+            source[index : index + width] for index in range(len(source) - width + 1)
         }
         if any(
             output[index : index + width] in source_windows
