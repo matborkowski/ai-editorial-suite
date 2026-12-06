@@ -1,6 +1,6 @@
 # Pull Request Checklist — Deterministic MVP and LLM Methodology Foundation
 
-Baseline: [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b553e339658bb5217ac49d395deb0a8918e4a6c8), 2026-12-03. Checked items describe the implemented and tested baseline, not a production approval.
+Pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06. Checked items describe the implemented and tested baseline, not a production approval.
 
 ## Implemented foundation
 
@@ -18,24 +18,21 @@ Baseline: [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b5
 
 ## Verified CI baseline
 
-- [x] [PR workflow 47169981202](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202): all six jobs successful.
-- [x] 608 regression tests; Windows and Ubuntu, Python 3.11 and 3.14.
-- [x] Ruff lint and formatting; 50 files in scope formatted.
-- [x] Scoped combined statement/branch coverage 97.46%, minimum 95%.
-- [x] No known vulnerabilities reported in resolved MVP dependency audit on Linux/Python 3.11.
-- [ ] Final review of the complete PR, documentation changes and current CI status.
+- [x] Pre-review CI: eight successful jobs, 774 regression tests, four UI smoke tests, 97.70% scoped combined coverage.
+- [x] Technical benchmark: eight scenarios; manual UI success and rejection paths inspected.
+- [ ] Verify post-review changes with fresh local and CI checks.
 - [ ] Confirm latest base/head and absence of unintended files or generated artifacts before merge.
 
-## Future LLM integration gates (not required to merge the standalone foundation)
+## Offline integration and future real-provider gates
 
 - [ ] Trusted organization-level provider approval and authorization at every actual transfer boundary.
-- [ ] Versioned prompts and provider request envelope; bounded contexts and response payloads.
-- [ ] Fake-provider end-to-end integration, including denial before provider call and no external network access.
-- [ ] Prompt-injection controls and output minimization, including source reproduction in free-text fields.
-- [ ] Partial-processing status and preservation of deterministic results on provider failure.
-- [ ] Sanitized provider failures; integrated provenance and final evidence verification.
-- [ ] Controlled report display/export, retention, access control, and independent deployment security review.
+- [x] Versioned prompts and provider request envelope; bounded contexts and response payloads.
+- [x] Fake-provider end-to-end integration, including denial before provider call and no external network access.
+- [x] Offline prompt separation and heuristic long-overlap guard; real-model prompt-injection and leakage evaluation remain pending.
+- [x] Partial-processing status and preservation of deterministic results on provider failure.
+- [x] Sanitized provider failures; integrated provenance and final evidence verification.
+- [ ] Controlled report export, retention, access control, and independent deployment security review.
 - [ ] Scientific benchmark with independent reference annotations and documented performance.
 - [ ] Organizational approval before any confidential processing or real-provider deployment.
 
-No confidential manuscript processing is authorized by completing this checklist. See [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).
+Code review CR-001–CR-006 addressed in code and documentation; regression and UI verification of the corrections is pending. No confidential manuscript processing is authorized by completing this checklist. See [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).

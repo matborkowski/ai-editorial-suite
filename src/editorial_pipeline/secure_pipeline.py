@@ -26,6 +26,7 @@ log = logging.getLogger(__name__)
 
 class PipelineStatus(str, Enum):
     COMPLETED = "completed"
+    PARTIAL = "partial"
     DENIED = "denied"
     FAILED = "failed"
 

@@ -1,19 +1,39 @@
 import logging
+from enum import Enum
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.editorial_pipeline.privacy_models import (
     ProcessingRequest,
 )
+from src.editorial_pipeline.screening.context_builder import build_methodology_context
 from src.editorial_pipeline.screening.deterministic_engine import (
     DeterministicScreeningEngine,
 )
 from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
+from src.editorial_pipeline.screening.llm_invocation import (
+    LLMInvocationDenied,
+    invoke_demo_methodology,
+)
+from src.editorial_pipeline.screening.llm_models import (
+    LLMAssessmentResponse,
+    to_category_assessment,
+)
+from src.editorial_pipeline.screening.llm_output_guard import (
+    LLMOutputGuard,
+    LLMOutputRejected,
+)
+from src.editorial_pipeline.screening.llm_provider import LLMProvider
+from src.editorial_pipeline.screening.llm_request import build_methodology_request
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
+    AssessmentProvenance,
     AssessmentStatus,
+    CategoryAssessment,
     JournalConfig,
+    ManuscriptData,
     ScreeningReport,
 )
 from src.editorial_pipeline.secure_pipeline import (
@@ -38,30 +58,172 @@ class ScreeningSummary(BaseModel):
     )
 
 
+class SimulatedScreeningSummary(ScreeningSummary):
+    """Aggregate output explicitly marked as a simulated methodology result."""
+
+    methodology_simulated: Literal[True] = True
+    supplied_block_count: int = Field(gt=0)
+    assessed_block_count: int = Field(ge=0)
+
+
+class MethodologyErrorCode(str, Enum):
+    INVALID_CONTEXT = "invalid_context"
+    AUTHORIZATION_DENIED = "authorization_denied"
+    PROVIDER_FAILURE = "provider_failure"
+    OUTPUT_REJECTED = "output_rejected"
+    INVALID_RESPONSE = "invalid_response"
+    INTEGRATION_FAILURE = "integration_failure"
+
+
+class MethodologyAssessmentError(ValueError):
+    def __init__(self, code: MethodologyErrorCode):
+        self.code = code
+        super().__init__(code.value)
+
+
 class ScreeningPipelineResult(BaseModel):
     ingestion: PipelineResult
     status: PipelineStatus
 
     report: ScreeningReport | None = None
     error: str | None = None
+    methodology_error_code: MethodologyErrorCode | None = None
 
     def to_summary(self) -> ScreeningSummary:
-        report = self.report if self.status == PipelineStatus.COMPLETED else None
-        return ScreeningSummary(
-            status=self.status,
-            total_findings=report.total_findings if report is not None else 0,
-            assessment_statuses={a.category: a.status for a in report.assessments}
-            if report is not None
-            else {},
+        report = (
+            self.report
+            if self.status in {PipelineStatus.COMPLETED, PipelineStatus.PARTIAL}
+            else None
         )
+        provenance = (
+            next(
+                (
+                    item.provenance
+                    for item in report.assessments
+                    if item.category == AssessmentCategory.METHODOLOGY
+                ),
+                None,
+            )
+            if report is not None
+            else None
+        )
+        values = {
+            "status": self.status,
+            "total_findings": report.total_findings if report is not None else 0,
+            "assessment_statuses": (
+                {a.category: a.status for a in report.assessments}
+                if report is not None
+                else {}
+            ),
+        }
+        if provenance is not None:
+            return SimulatedScreeningSummary(
+                **values,
+                supplied_block_count=provenance.supplied_block_count,
+                assessed_block_count=provenance.assessed_block_count,
+            )
+        return ScreeningSummary(**values)
+
+
+def _assess_methodology(
+    manuscript: ManuscriptData,
+    provider: LLMProvider,
+    request: ProcessingRequest,
+    config: JournalConfig,
+) -> CategoryAssessment:
+    try:
+        context = build_methodology_context(manuscript)
+        envelope = build_methodology_request(context)
+    except Exception:
+        raise MethodologyAssessmentError(MethodologyErrorCode.INVALID_CONTEXT) from None
+
+    try:
+        response = invoke_demo_methodology(provider, envelope, request, config)
+    except LLMInvocationDenied:
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.AUTHORIZATION_DENIED
+        ) from None
+    except Exception:
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.PROVIDER_FAILURE
+        ) from None
+
+    try:
+        if type(response) is not LLMAssessmentResponse:
+            raise ValueError("Invalid methodology response type")
+        response = LLMAssessmentResponse.model_validate(response)
+        LLMOutputGuard().validate(response, envelope)
+        assessed = set(response.assessed_block_ids)
+        if (
+            response.status
+            in {AssessmentStatus.ISSUES_DETECTED, AssessmentStatus.NO_ISSUES_DETECTED}
+            and not assessed
+        ):
+            raise ValueError("Assessment requires assessed source blocks")
+        assessment = to_category_assessment(response, context)
+    except LLMOutputRejected:
+        raise MethodologyAssessmentError(MethodologyErrorCode.OUTPUT_REJECTED) from None
+    except Exception:
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.INVALID_RESPONSE
+        ) from None
+
+    assessment.summary = "Simulated assessment. " + assessment.summary
+    assessment.limitations.append(
+        "Fake provider returns predefined data, not scientific reasoning."
+    )
+    if len(assessed) < len(envelope.source_data.blocks):
+        if assessment.status == AssessmentStatus.NO_ISSUES_DETECTED:
+            assessment.status = AssessmentStatus.INSUFFICIENT_INFORMATION
+            assessment.summary = "Simulated assessment: incomplete source coverage."
+        assessment.limitations.append(
+            "The response identifies only a subset of supplied blocks as assessed."
+        )
+    return CategoryAssessment(
+        **assessment.model_dump(exclude={"provenance"}),
+        provenance=AssessmentProvenance(
+            prompt_version=envelope.prompt_version,
+            response_schema_version=envelope.response_schema_version,
+            supplied_block_count=len(envelope.source_data.blocks),
+            assessed_block_count=len(assessed),
+        ),
+    )
+
+
+def _replace_methodology(
+    report: ScreeningReport, assessment: CategoryAssessment
+) -> ScreeningReport:
+    # Construct and validate the combined report rather than using unchecked
+    # model_copy(update=...). Deterministic findings remain unchanged.
+    assessments = [
+        assessment if item.category == AssessmentCategory.METHODOLOGY else item
+        for item in report.assessments
+    ]
+    limitations = [
+        item
+        for item in report.limitations
+        if item != "Only deterministic editorial checks were performed."
+    ]
+    limitations.append(
+        "Methodology integration is an offline simulation, not scientific review."
+    )
+    return ScreeningReport(
+        **report.model_dump(exclude={"assessments", "summary", "limitations"}),
+        assessments=assessments,
+        summary=(
+            "Deterministic screening with optional simulated methodology. "
+            f"{sum(len(item.findings) for item in assessments)} findings. "
+            "Scope and statistics were not assessed."
+        ),
+        limitations=limitations,
+    )
 
 
 class ScreeningPipeline:
-    """
-    Authorization-controlled deterministic screening.
+    """Authorized screening with opt-in offline methodology simulation."""
 
-    No external AI calls are performed.
-    """
+    def __init__(self, *, methodology_provider: LLMProvider | None = None):
+        self._methodology_provider = methodology_provider
 
     def run(
         self,
@@ -111,6 +273,42 @@ class ScreeningPipeline:
                 error="Deterministic screening failed",
             )
 
+        status = PipelineStatus.COMPLETED
+        error = None
+        methodology_error_code = None
+        if self._methodology_provider is not None:
+            try:
+                assessment = _assess_methodology(
+                    ingestion.manuscript,
+                    self._methodology_provider,
+                    request,
+                    config,
+                )
+                report = _replace_methodology(report, assessment)
+            except Exception as exc:
+                methodology_error_code = (
+                    exc.code
+                    if isinstance(exc, MethodologyAssessmentError)
+                    else MethodologyErrorCode.INTEGRATION_FAILURE
+                )
+                # A failed or denied simulation must not erase valid rules output.
+                log.warning(
+                    "Methodology simulation failed: run_id=%s code=%s",
+                    ingestion.run_id,
+                    methodology_error_code.value,
+                )
+                status = PipelineStatus.PARTIAL
+                error = "Methodology simulation did not complete"
+                report = _replace_methodology(
+                    report,
+                    CategoryAssessment(
+                        category=AssessmentCategory.METHODOLOGY,
+                        status=AssessmentStatus.NOT_ASSESSED,
+                        summary="Methodology simulation did not complete.",
+                        limitations=[error, methodology_error_code.value],
+                    ),
+                )
+
         try:
             report = EvidenceVerifier(ingestion.manuscript).verify_report(report)
         except Exception:
@@ -123,6 +321,8 @@ class ScreeningPipeline:
 
         return ScreeningPipelineResult(
             ingestion=ingestion,
-            status=PipelineStatus.COMPLETED,
+            status=status,
             report=report,
+            error=error,
+            methodology_error_code=methodology_error_code,
         )

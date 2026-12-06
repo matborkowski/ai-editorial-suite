@@ -84,6 +84,7 @@ class Finding(BaseModel):
     evidence: list[Evidence] = Field(default_factory=list)
     source_references: list[SourceReference] = Field(default_factory=list)
     recommended_action: str = Field(min_length=1)
+    finding_kind: Literal["observed_issue", "missing_information"] | None = None
 
 
 class ManuscriptData(BaseModel):
@@ -107,6 +108,28 @@ class ManuscriptData(BaseModel):
         return self
 
 
+class AssessmentProvenance(BaseModel):
+    """Application-assigned metadata for the supported offline simulation."""
+
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, revalidate_instances="always"
+    )
+
+    method: Literal["simulated"] = "simulated"
+    provider_id: Literal["fake"] = "fake"
+    model_id: Literal["predefined-response"] = "predefined-response"
+    prompt_version: str = Field(min_length=1, max_length=128)
+    response_schema_version: str = Field(min_length=1, max_length=128)
+    supplied_block_count: int = Field(gt=0)
+    assessed_block_count: int = Field(ge=0)
+
+    @model_validator(mode="after")
+    def validate_counts(self):
+        if self.assessed_block_count > self.supplied_block_count:
+            raise ValueError("Assessed block count exceeds supplied block count")
+        return self
+
+
 class CategoryAssessment(BaseModel):
     category: AssessmentCategory
     status: AssessmentStatus = AssessmentStatus.NOT_ASSESSED
@@ -114,9 +137,16 @@ class CategoryAssessment(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     assessed_block_ids: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
+    provenance: AssessmentProvenance | None = None
 
     @model_validator(mode="after")
     def validate_assessment(self):
+        if self.provenance is not None:
+            if self.category != AssessmentCategory.METHODOLOGY:
+                raise ValueError("Simulation provenance requires methodology category")
+            if self.provenance.assessed_block_count != len(self.assessed_block_ids):
+                raise ValueError("Provenance does not match assessed block count")
+
         for finding in self.findings:
             if finding.category != self.category:
                 raise ValueError("Finding category must match assessment category")

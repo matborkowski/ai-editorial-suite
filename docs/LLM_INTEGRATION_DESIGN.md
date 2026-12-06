@@ -1,10 +1,10 @@
 # AI Editorial Suite — LLM Integration Design
 
-**Version:** 0.1.1  
-**Status:** Provider-neutral foundations implemented; integration pending  
-**Date:** 2026-12-03  
-**Target branch:** `feature/mvp-security-and-evidence`  
-**Verified baseline:** `b553e339658bb5217ac49d395deb0a8918e4a6c8`
+**Version:** 0.2.0  
+**Status:** Offline methodology simulation integrated; real provider pending  
+**Date:** 2026-12-06  
+**Target branch:** `feature/llm-methodology-integration`  
+**Verified pre-review baseline:** `df40c32`
 
 ## 1. Purpose
 
@@ -25,11 +25,11 @@ The current branch provides:
 - `EvidenceVerifier`: verifies legacy deterministic quotations and non-quoting source-location references.
 - `ManuscriptData` and `TextBlock`: preserve extracted text, section information and stable block identifiers.
 
-The standalone methodology foundation additionally includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are tested offline but not invoked by `ScreeningPipeline`. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
+The integrated methodology module includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are invoked by `ScreeningPipeline` only when explicitly configured with the built-in fake provider. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
 
 The current pipeline performs no external AI calls. The demo journal profile disables both local and external AI.
 
-The privacy policy is enforced before ingestion. Authorization for a future external transfer must also be checked at the actual provider-call boundary; the current implementation does not yet have such a boundary.
+The privacy policy is enforced before ingestion. The offline invocation boundary re-evaluates policy and permits only declared synthetic DEMO requests and the exact built-in FakeLLMProvider type. It does not authorize actual external transfers; trusted provider approval and a real transfer boundary remain future requirements.
 
 ## 3. Security requirements
 
@@ -68,7 +68,7 @@ The provider must not receive tools, shell access, file access or permission to 
 
 These controls reduce risk but do not eliminate prompt injection or model manipulation. Output validation and human review remain mandatory.
 
-## 4. Proposed processing flow
+## 4. Implemented offline processing flow and future provider contract
 
 1. Receive the DOCX and the processing request.
 2. Evaluate the privacy policy before reading the document.
@@ -86,7 +86,7 @@ The final evidence-verification step must occur after all assessment engines hav
 
 ## 5. Data minimization for Methodology Assessment
 
-The implemented context builder selects section-assigned blocks as described below; a future integrated engine must additionally establish suitable context size and sensitivity limits. It should include only information needed to evaluate whether the described methods are appropriate, sufficiently detailed and connected to the research objectives and reported results.
+The implemented context builder selects section-assigned blocks as described below; the offline request enforces 1024 blocks, 32,000 characters per block, 120,000 aggregate source characters and 512 KiB serialized source data, with bounded warnings. These are provisional limits, not a model-specific token budget. It should include only information needed to evaluate whether the described methods are appropriate, sufficiently detailed and connected to the research objectives and reported results.
 
 ### Include
 
@@ -128,7 +128,7 @@ Responsibilities must remain separated:
 
 The provider adapter must not decide whether it is authorized to receive a manuscript.
 
-A deterministic fake provider is implemented for standalone offline tests. It retains its most recent context for assertions; it is not a production provider or scientific assessment engine. A real provider adapter should be a separate, optional integration and must not become a dependency of the deterministic MVP.
+A deterministic fake provider is integrated for offline tests and built-in demonstrations. It retains its most recent request for assertions; it is not a production provider or scientific assessment engine. A real provider adapter should be a separate, optional integration and must not become a dependency of the deterministic MVP.
 
 ## 7. Structured assessment response
 
@@ -148,8 +148,11 @@ Each finding should contain:
 - `severity`: existing severity enum.
 - `title`.
 - `description`.
-- `source_references`: source block identifier, start/end character offsets and a short rationale written in the model's own words. The schema has no verbatim quote field; avoiding reproduction in free-text fields remains a requirement not guaranteed by schema validation.
+- `source_references`: source block identifier, start/end character offsets and a short rationale written in the model's own words. The schema has no verbatim quote field; the heuristic output guard rejects long normalized overlap but does not guarantee confidentiality.
 - `recommended_action`.
+- `finding_kind`: `observed_issue` (default; requires a reference within an assessed block) or `missing_information` (may omit a specific reference when an assessed source area is identified).
+
+Prompt version `methodology-v2`, response schema `methodology-response-v3`. Responses are bounded to 64 findings, 16 references per finding, 1024 assessed identifiers, 64 limitations and 256 KiB serialized output. An incomplete no-issues response is downgraded to `INSUFFICIENT_INFORMATION`.
 
 The application, not the model, should generate unique finding identifiers. The model must not set evidence verification statuses or claim that evidence is verified.
 
@@ -178,13 +181,13 @@ The report should distinguish deterministic findings from LLM-generated findings
 
 For each assessment, record at least:
 
-- assessment method (`deterministic` or `llm`);
+- assessment method (currently `simulated` for the optional methodology assessment; deterministic rules use report-level provenance; real `llm` is not implemented);
 - provider identifier, where applicable;
 - model identifier, where applicable;
 - prompt version;
 - response schema version.
 
-Do not store API credentials, full provider request payloads or raw manuscript content in provenance metadata.
+The simulated provenance also includes supplied and provider-reported assessed block counts. Aggregate simulated summaries expose those counts without source text. Do not store API credentials, full provider request payloads or raw manuscript content in provenance metadata.
 
 ## 10. Error handling
 
@@ -194,7 +197,7 @@ Do not store API credentials, full provider request payloads or raw manuscript c
 - Invalid source identifiers or offsets: reject or explicitly flag the affected assessment.
 - Provider exceptions: return sanitized errors and never log raw prompts or manuscript text.
 
-A provider failure should not erase valid deterministic findings. The preferred behavior is to preserve the deterministic report, mark the LLM category as `NOT_ASSESSED`, add a clear limitation and return an explicit partial-processing status. This requires a deliberate extension of `PipelineStatus` and dedicated tests.
+A provider failure should not erase valid deterministic findings. The implemented behavior preserves deterministic findings, marks methodology `NOT_ASSESSED` and returns `PARTIAL` with a sanitized error code. Codes distinguish invalid context, denied invocation, provider failure, output rejection, invalid response and integration failure. No raw exception or source text is logged.
 
 ## 11. Required tests
 
@@ -215,18 +218,16 @@ The integration must include tests proving that:
 - provider errors do not expose manuscript content in logs;
 - deterministic screening remains functional when no LLM provider is configured.
 
-The existing foundation verifies schema and location constraints, not provider authorization, prompt-injection resistance or prevention of copying in free text. Full integration tests remain required.
+Offline tests verify these technical contracts with a predefined provider. The guard checks at least 80 contiguous normalized alphanumeric characters; it cannot reliably prevent paraphrases, short disclosures or encoded information. Prompt separation has not been evaluated against a real model. The eight-scenario benchmark is technical, not scientific.
 
 ## 12. Implementation sequence
 
-1. Done: assessment-specific context builder.
-2. Done for foundations: strict response models and context model; provider request/prompt envelope remains pending.
-3. Done: provider protocol and deterministic fake provider.
-4. Pending: trusted provider approval and transfer-boundary authorization.
-5. Pending: integrate Methodology Assessment into `ScreeningPipeline`.
-6. Pending: merge LLM assessment and run final evidence verification over combined results.
-7. Partially done: deterministic provenance; LLM assessment provenance and partial-processing behavior remain pending.
-8. Pending: optional real provider adapter only after relevant controls and approval.
+1. Implemented: context selection, versioned prompt/request and bounded schema.
+2. Implemented: exact built-in fake-provider gate and repeated policy evaluation.
+3. Implemented: offline methodology integration, output guard and combined evidence verification.
+4. Implemented: provenance, coverage-aware statuses, finding types and sanitized partial outcomes.
+5. Implemented: technical benchmark and isolated built-in Streamlit simulation.
+6. Pending: trusted provider registry, real transfer authorization, independent scientific benchmark and production controls.
 
 ## 13. Explicit limitations
 
