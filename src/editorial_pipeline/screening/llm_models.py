@@ -20,7 +20,9 @@ from src.editorial_pipeline.screening_models import (
 class LLMSourceReference(BaseModel):
     """A source pointer; manuscript wording is never copied into the finding."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, revalidate_instances="always"
+    )
 
     block_id: str = Field(min_length=1)
     start_offset: int = Field(ge=0)
@@ -35,7 +37,9 @@ class LLMSourceReference(BaseModel):
 
 
 class LLMFinding(BaseModel):
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, revalidate_instances="always"
+    )
 
     severity: Severity
     title: str = Field(min_length=1, max_length=300)
@@ -47,7 +51,9 @@ class LLMFinding(BaseModel):
 class LLMAssessmentResponse(BaseModel):
     """Untrusted structured output returned by a language model."""
 
-    model_config = ConfigDict(extra="forbid", strict=True, frozen=True)
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, revalidate_instances="always"
+    )
 
     status: AssessmentStatus
     summary: str = Field(default="", max_length=4000)
