@@ -10,6 +10,10 @@ from src.editorial_pipeline.screening.llm_models import (
     LLMSourceReference,
 )
 from src.editorial_pipeline.screening.llm_provider import FakeLLMProvider
+from src.editorial_pipeline.screening.llm_request import (
+    PROMPT_VERSION,
+    RESPONSE_SCHEMA_VERSION,
+)
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
@@ -103,6 +107,8 @@ def test_default_pipeline_remains_deterministic(manuscript, request_demo, config
 
     assert result.status == PipelineStatus.COMPLETED
     assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
+    assert methodology(result.report).provenance is None
+    assert "methodology_simulated" not in result.to_summary().model_dump()
 
 
 def test_combined_report_preserves_rules_and_verifies_sources(
@@ -131,6 +137,18 @@ def test_combined_report_preserves_rules_and_verifies_sources(
     assert "Simulated assessment" in methodology(result.report).summary
     assert "not scientific review" in " ".join(result.report.limitations)
     assert result.to_summary().total_findings == result.report.total_findings
+    provenance = methodology(result.report).provenance
+    assert provenance.method == "simulated"
+    assert provenance.provider_id == "fake"
+    assert provenance.model_id == "predefined-response"
+    assert provenance.prompt_version == PROMPT_VERSION
+    assert provenance.response_schema_version == RESPONSE_SCHEMA_VERSION
+    assert provenance.supplied_block_count == 2
+    assert provenance.assessed_block_count == 1
+    assert "subset" in " ".join(methodology(result.report).limitations)
+    summary = result.to_summary().model_dump()
+    assert summary["methodology_simulated"] is True
+    assert "source_data" not in summary
 
 
 def test_real_synthetic_docx_reaches_fake_provider(tmp_path, request_demo, config):
@@ -240,6 +258,8 @@ def test_provider_failure_preserves_rules_and_sanitizes_error(
     assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
     assert "SECRET_PROVIDER_EXCEPTION" not in caplog.text
     assert "SECRET_PROVIDER_EXCEPTION" not in str(result.error)
+    assert methodology(result.report).provenance is None
+    assert "methodology_simulated" not in result.to_summary().model_dump()
 
 
 def test_empty_assessed_ids_cannot_claim_no_issues(manuscript, request_demo, config):
