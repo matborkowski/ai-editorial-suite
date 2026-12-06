@@ -24,7 +24,10 @@ from src.editorial_pipeline.screening_models import (
     Severity,
     TextBlock,
 )
-from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
+from src.editorial_pipeline.screening_pipeline import (
+    MethodologyErrorCode,
+    ScreeningPipeline,
+)
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 from src.ingestion.docx_parser_v2 import extract_manuscript
 
@@ -148,6 +151,8 @@ def test_combined_report_preserves_rules_and_verifies_sources(
     assert "subset" in " ".join(methodology(result.report).limitations)
     summary = result.to_summary().model_dump()
     assert summary["methodology_simulated"] is True
+    assert summary["supplied_block_count"] == 2
+    assert summary["assessed_block_count"] == 1
     assert "source_data" not in summary
 
 
@@ -199,6 +204,7 @@ def test_public_demo_rules_survive_provider_denial(manuscript, config):
     assert result.status == PipelineStatus.PARTIAL
     assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
     assert provider.call_count == 0
+    assert result.methodology_error_code == MethodologyErrorCode.AUTHORIZATION_DENIED
     assert result.to_summary().total_findings == result.report.total_findings
 
 
@@ -256,6 +262,7 @@ def test_provider_failure_preserves_rules_and_sanitizes_error(
     assert result.to_summary().total_findings == baseline.report.total_findings
     assert result.to_summary().status == PipelineStatus.PARTIAL
     assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
+    assert result.methodology_error_code == MethodologyErrorCode.PROVIDER_FAILURE
     assert "SECRET_PROVIDER_EXCEPTION" not in caplog.text
     assert "SECRET_PROVIDER_EXCEPTION" not in str(result.error)
     assert methodology(result.report).provenance is None
@@ -280,6 +287,7 @@ def test_empty_context_does_not_invoke_provider(manuscript, request_demo, config
     )
 
     assert result.status == PipelineStatus.PARTIAL
+    assert result.methodology_error_code == MethodologyErrorCode.INVALID_CONTEXT
     assert provider.call_count == 0
 
 
@@ -304,7 +312,61 @@ def test_copied_source_rejects_simulation_and_preserves_rules(
     assert methodology(result.report).status == AssessmentStatus.NOT_ASSESSED
     assert methodology(result.report).provenance is None
     assert result.report.total_findings == baseline.report.total_findings
+    assert result.methodology_error_code == MethodologyErrorCode.OUTPUT_REJECTED
     assert source.upper() not in result.report.model_dump_json()
     assert source.upper() not in caplog.text
     assert source.upper() not in str(result.error)
     assert "methodology_simulated" not in result.to_summary().model_dump()
+
+
+@pytest.mark.parametrize(
+    "assessed, expected",
+    [
+        (("B1",), AssessmentStatus.INSUFFICIENT_INFORMATION),
+        (("B1", "B2"), AssessmentStatus.NO_ISSUES_DETECTED),
+    ],
+)
+def test_no_issues_requires_full_coverage(
+    manuscript, request_demo, config, assessed, expected
+):
+    response = LLMAssessmentResponse(
+        status=AssessmentStatus.NO_ISSUES_DETECTED,
+        assessed_block_ids=assessed,
+        summary="No issues detected.",
+    )
+    result = ScreeningPipeline(methodology_provider=FakeLLMProvider(response)).run(
+        "synthetic.docx", request_demo, config
+    )
+    assert result.status == PipelineStatus.COMPLETED
+    assert methodology(result.report).status == expected
+    assert result.to_summary().assessed_block_count == len(assessed)
+    assert result.to_summary().supplied_block_count == 2
+    if len(assessed) == 1:
+        assert "incomplete source coverage" in methodology(result.report).summary
+
+
+@pytest.mark.parametrize(
+    "kind, expected_status",
+    [
+        ("observed_issue", PipelineStatus.PARTIAL),
+        ("missing_information", PipelineStatus.COMPLETED),
+    ],
+)
+def test_unreferenced_finding_requires_missing_information_kind(
+    manuscript, request_demo, config, kind, expected_status
+):
+    response = make_response()
+    finding = response.findings[0].model_copy(
+        update={"source_references": (), "finding_kind": kind}
+    )
+    response = response.model_copy(update={"findings": (finding,)})
+    result = ScreeningPipeline(methodology_provider=FakeLLMProvider(response)).run(
+        "synthetic.docx", request_demo, config
+    )
+    assert result.status == expected_status
+    if kind == "missing_information":
+        assert methodology(result.report).findings[0].finding_kind == kind
+        assert result.methodology_error_code is None
+    else:
+        assert result.methodology_error_code == MethodologyErrorCode.INVALID_RESPONSE
+        assert not methodology(result.report).findings
