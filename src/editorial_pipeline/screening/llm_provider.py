@@ -2,8 +2,8 @@
 
 from typing import Protocol, runtime_checkable
 
-from src.editorial_pipeline.screening.context_builder import AssessmentContext
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
+from src.editorial_pipeline.screening.llm_request import MethodologyRequest
 
 
 @runtime_checkable
@@ -14,7 +14,7 @@ class LLMProvider(Protocol):
 
     def assess_methodology(
         self,
-        context: AssessmentContext,
+        request: MethodologyRequest,
     ) -> LLMAssessmentResponse:
         """Return structured methodology assessment output."""
         ...
@@ -32,12 +32,12 @@ class FakeLLMProvider:
     def __init__(self, response: LLMAssessmentResponse):
         self._response = response
         self.call_count = 0
-        self.last_context: AssessmentContext | None = None
+        self.last_request: MethodologyRequest | None = None
 
     def assess_methodology(
         self,
-        context: AssessmentContext,
+        request: MethodologyRequest,
     ) -> LLMAssessmentResponse:
         self.call_count += 1
-        self.last_context = context
+        self.last_request = request
         return self._response.model_copy(deep=True)
