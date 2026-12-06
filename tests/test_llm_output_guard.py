@@ -140,3 +140,15 @@ def test_rejection_does_not_expose_source_text():
     with pytest.raises(LLMOutputRejected) as exc:
         LLMOutputGuard().validate(response(summary=SOURCE), envelope(SOURCE))
     assert SOURCE not in str(exc.value)
+
+
+@pytest.mark.parametrize("large_source", [True, False])
+def test_normalized_size_limit(monkeypatch, large_source):
+    monkeypatch.setattr(
+        "src.editorial_pipeline.screening.llm_output_guard.MAX_NORMALIZED_CHARACTERS",
+        100,
+    )
+    source = "a" * 101 if large_source else "Short synthetic source."
+    output = "Short response." if large_source else "b" * 101
+    with pytest.raises(LLMOutputRejected, match="Normalized text limit exceeded"):
+        LLMOutputGuard().validate(response(summary=output), envelope(source))
