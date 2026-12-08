@@ -6,6 +6,7 @@ provider-registry and privacy-policy invocation boundary.
 
 import json
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from typing import Any
 
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
@@ -14,6 +15,7 @@ from pydantic import ValidationError
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening.llm_provider import LLMProvider
 from src.editorial_pipeline.screening.llm_request import MethodologyRequest
+from src.editorial_pipeline.screening_models import APIExecutionMetadata
 
 
 @dataclass(frozen=True)
@@ -32,6 +34,7 @@ class TokenUsage:
 class OpenAIResult:
     assessment: LLMAssessmentResponse
     usage: TokenUsage | None
+    execution: APIExecutionMetadata
 
 
 class OpenAIProviderError(RuntimeError):
@@ -40,6 +43,17 @@ class OpenAIProviderError(RuntimeError):
     def __init__(self, message: str, usage: TokenUsage | None = None):
         super().__init__(message)
         self.usage = usage
+
+
+def _safe_identifier(value: Any) -> str | None:
+    if (
+        isinstance(value, str)
+        and 0 < len(value) <= 128
+        and value.isascii()
+        and all(ch.isalnum() or ch in "-_." for ch in value)
+    ):
+        return value
+    return None
 
 
 class OpenAIProvider(LLMProvider):
@@ -56,7 +70,7 @@ class OpenAIProvider(LLMProvider):
         max_output_tokens: int = 4096,
         reasoning_effort: str | None = "medium",
     ) -> None:
-        if not model_id or not model_id.strip():
+        if _safe_identifier(model_id) is None:
             raise ValueError("An explicit OpenAI model ID is required")
         if timeout_seconds <= 0:
             raise ValueError("timeout_seconds must be positive")
@@ -143,7 +157,23 @@ class OpenAIProvider(LLMProvider):
             raise OpenAIProviderError("OpenAI returned no structured assessment", usage)
 
         try:
-            return OpenAIResult(LLMAssessmentResponse.model_validate(parsed), usage)
+            return OpenAIResult(
+                LLMAssessmentResponse.model_validate(parsed),
+                usage,
+                APIExecutionMetadata(
+                    requested_model_id=self.model_id,
+                    resolved_model_id=_safe_identifier(getattr(response, "model", None)),
+                    response_id=_safe_identifier(getattr(response, "id", None)),
+                    reasoning_effort=self._reasoning_effort,
+                    max_output_tokens=self._max_output_tokens,
+                    reported_service_tier=_safe_identifier(
+                        getattr(response, "service_tier", None)
+                    ),
+                    completed_at_utc=datetime.now(UTC).isoformat(),
+                    prompt_version=validated_request.prompt_version,
+                    response_schema_version=validated_request.response_schema_version,
+                ),
+            )
         except ValidationError:
             raise OpenAIProviderError(
                 "OpenAI structured output failed validation", usage
