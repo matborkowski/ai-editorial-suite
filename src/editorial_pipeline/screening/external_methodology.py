@@ -1,0 +1,138 @@
+"""Budgeted external methodology invocation, restricted to synthetic MVP data.
+
+Construct this service only from trusted deployment configuration. It is not
+a sandbox, and does not authenticate the origin of declared synthetic data.
+"""
+
+from dataclasses import dataclass
+from decimal import Decimal
+
+from pydantic import ValidationError
+
+from src.editorial_pipeline.privacy_models import (
+    DataClassification,
+    ProcessingRequest,
+)
+from src.editorial_pipeline.screening.budget_controller import BudgetController
+from src.editorial_pipeline.screening.context_builder import AssessmentContext
+from src.editorial_pipeline.screening.llm_invocation import LLMInvocationDenied
+from src.editorial_pipeline.screening.llm_models import (
+    LLMAssessmentResponse,
+    validate_response_against_context,
+)
+from src.editorial_pipeline.screening.llm_output_guard import LLMOutputGuard
+from src.editorial_pipeline.screening.llm_provider_openai import (
+    OpenAIProvider,
+    OpenAIProviderError,
+)
+from src.editorial_pipeline.screening.llm_request import build_methodology_request
+from src.editorial_pipeline.screening.provider_registry import (
+    ProviderApprovalDenied,
+    ProviderRegistry,
+    authorize_external_provider,
+)
+from src.editorial_pipeline.screening_models import JournalConfig
+
+
+@dataclass(frozen=True)
+class BudgetedAssessment:
+    assessment: LLMAssessmentResponse
+    input_tokens: int
+    output_tokens: int
+    estimated_cost_pln: Decimal
+
+
+class ExternalMethodologyService:
+    """Explicit, synthetic-only integration; not connected to the UI."""
+
+    def __init__(
+        self,
+        *,
+        provider: OpenAIProvider,
+        registry: ProviderRegistry,
+        budget: BudgetController,
+        input_token_bound: int,
+    ):
+        if type(provider) is not OpenAIProvider:
+            raise LLMInvocationDenied("Unapproved adapter implementation")
+        if type(input_token_bound) is not int or input_token_bound < 1:
+            raise ValueError("Positive input token bound required")
+        self._provider = provider
+        self._registry = ProviderRegistry.model_validate(registry)
+        self._budget = budget
+        self._input_token_bound = input_token_bound
+
+    def assess(
+        self,
+        context: AssessmentContext,
+        processing_request: ProcessingRequest,
+        config: JournalConfig,
+    ) -> BudgetedAssessment:
+        try:
+            request = ProcessingRequest.model_validate(processing_request)
+            if (
+                request.classification != DataClassification.SYNTHETIC
+                or not request.processing_authorized
+            ):
+                raise LLMInvocationDenied("Only explicitly authorized synthetic data")
+            authorize_external_provider(
+                processing_request=request,
+                journal_config=config,
+                registry=self._registry,
+                provider_id="openai",
+                model_id=self._provider.model_id,
+            )
+            envelope = build_methodology_request(context)
+        except (ValidationError, ProviderApprovalDenied, ValueError):
+            raise LLMInvocationDenied("External methodology authorization denied") from None
+
+        # Conservative byte-based estimate including the response schema and
+        # framing allowance. Not a certified model-specific token count.
+        size = (
+            len(envelope.source_data.model_dump_json().encode("utf-8"))
+            + len(envelope.system_prompt.encode("utf-8"))
+            + len(str(LLMAssessmentResponse.model_json_schema()).encode("utf-8"))
+            + 2048
+        )
+        if size > self._input_token_bound:
+            raise LLMInvocationDenied("Input exceeds configured reservation bound")
+        reservation = self._budget.reserve(
+            input_tokens=self._input_token_bound,
+            output_tokens=self._provider.max_output_tokens,
+        )
+        try:
+            result = OpenAIProvider.assess_with_usage(self._provider, envelope)
+        except OpenAIProviderError as exc:
+            if exc.usage is None:
+                self._budget.mark_uncertain(reservation)
+            else:
+                self._budget.settle(
+                    reservation,
+                    input_tokens=exc.usage.input_tokens,
+                    output_tokens=exc.usage.output_tokens,
+                )
+            raise
+        except Exception:
+            self._budget.mark_uncertain(reservation)
+            raise OpenAIProviderError("External assessment failed") from None
+
+        if result.usage is None:
+            self._budget.mark_uncertain(reservation)
+            raise OpenAIProviderError("Provider usage unavailable")
+        cost = self._budget.settle(
+            reservation,
+            input_tokens=result.usage.input_tokens,
+            output_tokens=result.usage.output_tokens,
+        )
+        # Billing reconciliation precedes scientific output validation.
+        try:
+            LLMOutputGuard().validate(result.assessment, envelope)
+            validate_response_against_context(result.assessment, context)
+        except ValueError:
+            raise OpenAIProviderError("External assessment rejected") from None
+        return BudgetedAssessment(
+            assessment=result.assessment,
+            input_tokens=result.usage.input_tokens,
+            output_tokens=result.usage.output_tokens,
+            estimated_cost_pln=cost,
+        )
