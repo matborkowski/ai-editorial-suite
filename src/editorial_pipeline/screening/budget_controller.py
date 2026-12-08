@@ -7,6 +7,7 @@ never performs network access.
 
 import sqlite3
 import uuid
+from contextlib import closing, contextmanager
 from dataclasses import dataclass
 from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from pathlib import Path
@@ -77,10 +78,13 @@ class BudgetController:
                 """
             )
 
+    @contextmanager
     def _connect(self):
-        connection = sqlite3.connect(self.database_path, timeout=30)
-        connection.execute("PRAGMA busy_timeout = 30000")
-        return connection
+        """Close the connection after transaction commit or rollback."""
+        with closing(sqlite3.connect(self.database_path, timeout=30)) as connection:
+            with connection:
+                connection.execute("PRAGMA busy_timeout = 30000")
+                yield connection
 
     def estimate_pln(self, input_tokens: int, output_tokens: int) -> Decimal:
         if input_tokens < 0 or output_tokens < 0:
