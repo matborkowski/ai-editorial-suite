@@ -28,6 +28,8 @@ def local(monkeypatch, tmp_path):
     client = factory.return_value.__enter__.return_value
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
+        model="test-model-snapshot",
+        id="resp_smoke_test",
         output_parsed=LLMAssessmentResponse(
             status=AssessmentStatus.NO_ISSUES_DETECTED,
             assessed_block_ids=("b001",),
@@ -79,6 +81,10 @@ def test_single_call_and_no_replay(local):
     assert result["estimated_cost_pln"] == "0.028000"
     assert (local.root / "smoke-attempt.json").exists()
     assert (local.root / "smoke-result.json").exists()
+    saved = json.loads((local.root / "smoke-result.json").read_text(encoding="utf-8"))
+    assert saved["execution"]["response_id"] == "resp_smoke_test"
+    assert saved["execution"]["resolved_model_id"] == "test-model-snapshot"
+    assert "execution" not in result
     assert local.factory.call_args.kwargs["max_retries"] == 0
     assert local.factory.call_args.kwargs["base_url"] == "https://api.openai.com/v1"
     assert local.client.responses.parse.call_args.kwargs["store"] is False
