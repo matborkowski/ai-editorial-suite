@@ -1,9 +1,9 @@
 # AI Editorial Suite — LLM Integration Design
 
-**Version:** 0.2.0  
-**Status:** Offline methodology simulation integrated; real provider pending  
-**Date:** 2026-12-06  
-**Target branch:** `feature/llm-methodology-integration`  
+**Version:** 0.3.0  
+**Status:** Offline simulation and experimental external adapter implemented; live validation pending  
+**Date:** 2026-12-08  
+**Target branch:** `feature/openai-integration`  
 **Verified pre-review baseline:** `df40c32`
 
 ## 1. Purpose
@@ -12,7 +12,7 @@ This document defines the proposed architecture for introducing language-model a
 
 The first target is **Methodology Assessment**. The integration must preserve the current human-in-the-loop model, source traceability, default-deny processing policy and deterministic test suite.
 
-This design does not authorize processing real confidential manuscripts and does not implement an external provider connection.
+This design does not authorize processing real confidential manuscripts and does not authorize live dispatch.
 
 ## 2. Current implementation baseline
 
@@ -25,11 +25,11 @@ The current branch provides:
 - `EvidenceVerifier`: verifies legacy deterministic quotations and non-quoting source-location references.
 - `ManuscriptData` and `TextBlock`: preserve extracted text, section information and stable block identifiers.
 
-The integrated methodology module includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are invoked by `ScreeningPipeline` only when explicitly configured with the built-in fake provider. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
+The integrated methodology module includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are invoked by `ScreeningPipeline` when explicitly configured with the built-in fake provider or the separate ExternalMethodologyService. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
 
-The current pipeline performs no external AI calls. The demo journal profile disables both local and external AI.
+The default pipeline performs no external AI calls; the optional external service has been tested offline only. The demo journal profile disables both local and external AI.
 
-The privacy policy is enforced before ingestion. The offline invocation boundary re-evaluates policy and permits only declared synthetic DEMO requests and the exact built-in FakeLLMProvider type. It does not authorize actual external transfers; trusted provider approval and a real transfer boundary remain future requirements.
+The privacy policy is enforced before ingestion. The offline invocation boundary re-evaluates policy and permits only declared synthetic DEMO requests and the exact built-in FakeLLMProvider type. It does not authorize actual external transfers; the separate external service implements policy revalidation, exact registry matching and budget reservation for explicitly authorized synthetic API requests.
 
 ## 3. Security requirements
 
@@ -44,7 +44,7 @@ The following conditions must all be satisfied before an external request:
 5. The provider's applicable data-processing conditions have been reviewed.
 6. The current processing mode permits external transfer.
 
-The existing `provider_approved: bool` field is caller-supplied. It is useful for policy tests but is not, by itself, proof that a provider was approved by an organization. Before real provider integration, replace or supplement it with a trusted provider registry and an explicit provider identifier.
+The existing `provider_approved: bool` field is caller-supplied. It is useful for policy tests but is not, by itself, proof that a provider was approved by an organization. The external service supplements it with a deployment-configured ProviderRegistry and exact provider/model matching. Local configuration is trusted, not independently authenticated.
 
 Journal permission and organization-level provider approval are separate controls and must not be conflated.
 
@@ -68,7 +68,7 @@ The provider must not receive tools, shell access, file access or permission to 
 
 These controls reduce risk but do not eliminate prompt injection or model manipulation. Output validation and human review remain mandatory.
 
-## 4. Implemented offline processing flow and future provider contract
+## 4. Implemented processing flow
 
 1. Receive the DOCX and the processing request.
 2. Evaluate the privacy policy before reading the document.
@@ -128,7 +128,7 @@ Responsibilities must remain separated:
 
 The provider adapter must not decide whether it is authorized to receive a manuscript.
 
-A deterministic fake provider is integrated for offline tests and built-in demonstrations. It retains its most recent request for assertions; it is not a production provider or scientific assessment engine. A real provider adapter should be a separate, optional integration and must not become a dependency of the deterministic MVP.
+A deterministic fake provider is integrated for offline tests and built-in demonstrations. It retains its most recent request for assertions; it is not a production provider or scientific assessment engine. The OpenAI adapter is a separate opt-in integration; the SDK is installed with the MVP dependencies but deterministic execution does not invoke it.
 
 ## 7. Structured assessment response
 
@@ -152,7 +152,7 @@ Each finding should contain:
 - `recommended_action`.
 - `finding_kind`: `observed_issue` (default; requires a reference within an assessed block) or `missing_information` (may omit a specific reference when an assessed source area is identified).
 
-Prompt version `methodology-v2`, response schema `methodology-response-v3`. Responses are bounded to 64 findings, 16 references per finding, 1024 assessed identifiers, 64 limitations and 256 KiB serialized output. An incomplete no-issues response is downgraded to `INSUFFICIENT_INFORMATION`.
+Prompt version `methodology-v3`, response schema `methodology-response-v3`. Responses are bounded to 64 findings, 16 references per finding, 1024 assessed identifiers, 64 limitations and 256 KiB serialized output. An incomplete no-issues response is downgraded to `INSUFFICIENT_INFORMATION`.
 
 The application, not the model, should generate unique finding identifiers. The model must not set evidence verification statuses or claim that evidence is verified.
 
@@ -181,13 +181,13 @@ The report should distinguish deterministic findings from LLM-generated findings
 
 For each assessment, record at least:
 
-- assessment method (currently `simulated` for the optional methodology assessment; deterministic rules use report-level provenance; real `llm` is not implemented);
+- assessment method (currently `simulated` for the optional methodology assessment; deterministic rules use report-level provenance; external assessments use `llm`);
 - provider identifier, where applicable;
 - model identifier, where applicable;
 - prompt version;
 - response schema version.
 
-The simulated provenance also includes supplied and provider-reported assessed block counts. Aggregate simulated summaries expose those counts without source text. Do not store API credentials, full provider request payloads or raw manuscript content in provenance metadata.
+The simulated provenance also includes supplied and provider-reported assessed block counts. Aggregate simulated summaries expose those counts without source text. External provenance additionally records token usage, estimated cost, requested and provider-reported model identifiers, response ID, reasoning, output cap, requested/reported service tier, store setting and local UTC completion timestamp. Missing provider identifiers remain null. Private smoke and benchmark records retain this metadata; the aggregate summary excludes response IDs. Do not store API credentials, full provider request payloads or raw manuscript content in provenance metadata.
 
 ## 10. Error handling
 
@@ -227,7 +227,9 @@ Offline tests verify these technical contracts with a predefined provider. The g
 3. Implemented: offline methodology integration, output guard and combined evidence verification.
 4. Implemented: provenance, coverage-aware statuses, finding types and sanitized partial outcomes.
 5. Implemented: technical benchmark and isolated built-in Streamlit simulation.
-6. Pending: trusted provider registry, real transfer authorization, independent scientific benchmark and production controls.
+6. Implemented offline: trusted-configuration registry, synthetic-only external service, budget gate, OpenAI adapter and one-shot smoke entry point.
+7. Implemented offline: versioned scientific checkpoint identity and human-adjudication bridge.
+8. Pending: final CI, explicit live smoke approval, account/model/schema/billing validation, independent scientific evaluation and production controls.
 
 ## 13. Explicit limitations
 
