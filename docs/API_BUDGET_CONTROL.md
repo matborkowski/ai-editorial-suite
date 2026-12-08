@@ -30,9 +30,10 @@ The caller must:
 6. Never release a reservation merely because the client timed out; the server
    may have processed and billed the request.
 
-The controller is not yet wired into `OpenAIProvider` or the pipeline. This
-separation prevents the adapter from silently bypassing the authorization
-service.
+The controller is wired into ExternalMethodologyService, not the low-level
+OpenAIProvider. The external service reserves before dispatch and settles
+known usage before scientific output validation. The adapter alone is not
+a safe entry point.
 
 ## Pricing and limits
 
@@ -61,5 +62,8 @@ controls.
   other provider-specific billable dimensions.
 - An actual charge may exceed a reservation if the token estimate or price
   configuration is wrong; the actual amount is recorded and subsequent calls
-  are blocked once the limit is reached.
-- Human review and provider-side hard spending limits remain necessary.
+  are blocked until reconciliation, even below the total limit. Uncertain
+  reservations also block subsequent calls; an administrative reconciliation
+  workflow is not implemented. Existing in-flight reservations are not cancelled.
+- Human review and provider-side billing controls remain necessary; do not assume project alerts
+  enforce a hard spending cap.
