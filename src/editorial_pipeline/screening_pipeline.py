@@ -269,7 +269,7 @@ def _assess_external_methodology(
         return CategoryAssessment(
             **assessment.model_dump(exclude={"provenance"}),
             provenance=LLMProvenance(
-                model_id=service.model_id,
+                model_id=result.execution.requested_model_id,
                 prompt_version=envelope.prompt_version,
                 response_schema_version=envelope.response_schema_version,
                 supplied_block_count=len(envelope.source_data.blocks),
@@ -277,6 +277,7 @@ def _assess_external_methodology(
                 input_tokens=result.input_tokens,
                 output_tokens=result.output_tokens,
                 estimated_cost_pln=result.estimated_cost_pln,
+                execution=result.execution,
             ),
         )
     except LLMOutputRejected:
