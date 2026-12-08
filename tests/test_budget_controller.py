@@ -114,7 +114,9 @@ def test_invalid_price_is_rejected():
         TokenPrice(Decimal("-1"), Decimal("2"))
 
 
-@pytest.mark.parametrize("value", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")])
+@pytest.mark.parametrize(
+    "value", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")]
+)
 def test_nonfinite_price_rejected(value):
     with pytest.raises(ValueError):
         TokenPrice(value, Decimal("10"))
@@ -122,7 +124,9 @@ def test_nonfinite_price_rejected(value):
         TokenPrice(Decimal("2"), value)
 
 
-@pytest.mark.parametrize("value", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")])
+@pytest.mark.parametrize(
+    "value", [Decimal("NaN"), Decimal("Infinity"), Decimal("-Infinity")]
+)
 def test_nonfinite_budget_parameters_rejected(config, value):
     with pytest.raises(ValueError):
         BudgetConfig(value, config.usd_to_pln, config.price)

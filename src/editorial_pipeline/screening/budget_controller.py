@@ -191,7 +191,9 @@ class BudgetController:
         except sqlite3.Error:
             raise BudgetError("Actual API usage could not be recorded") from None
         if actual > Decimal(row[1]):
-            raise BudgetError("Actual cost exceeded reservation; reconciliation required")
+            raise BudgetError(
+                "Actual cost exceeded reservation; reconciliation required"
+            )
         return actual
 
     def mark_uncertain(self, reservation: BudgetReservation) -> None:
