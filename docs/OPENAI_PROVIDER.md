@@ -8,7 +8,9 @@ the official OpenAI Python SDK and the Responses API.
 - Uses `responses.parse(..., text_format=LLMAssessmentResponse)` for Pydantic
   Structured Outputs.
 - Sends the fixed system instructions separately from serialized source blocks.
-- Sets `store=False`.
+- Sets `store=False` (not a zero-retention guarantee).
+- Requests Standard processing with `service_tier="default"`.
+- Captures allowlisted execution metadata separately from model output.
 - Disables SDK automatic retries (`max_retries=0`) for the default client.
 - Uses a bounded output-token setting and a finite request timeout.
 - Rejects non-completed responses and missing parsed output.
@@ -54,6 +56,16 @@ verification and provenance assignment.
 Refusals, incomplete outputs, API failures and invalid structured responses
 must result in a sanitized failure. Do not retry automatically until request
 idempotency and billing behavior are explicitly designed.
+
+## Synthetic smoke entry point
+
+The separate `scientific_benchmark.api_smoke` CLI defaults to dry-run. Its
+live path requires explicit local approval and credentials, rejects CI,
+uses fixed M001 data, disables retries and writes a durable attempt marker
+before dispatch. Keep its private ledger and result outside Git. Do not
+remove the marker to retry a failed or uncertain call. See
+[preflight configuration](API_PREFLIGHT_CONFIGURATION.md). Live execution
+remains unapproved pending final review.
 
 ## Limitations
 
