@@ -32,3 +32,33 @@ data/chroma_db/
 .idea/
 .DS_Store
 Thumbs.db
+
+# API credentials and private runtime state
+.streamlit/secrets.toml
+secrets.toml
+*.pem
+*.key
+.aes-private/
+private_runs/
+*.sqlite
+*.sqlite3
+*.db
+*.sqlite-*
+*.sqlite3-*
+*.db-*
+
+# Generated scientific benchmark artifacts (use private_runs/ or outputs/)
+checkpoint*.json*
+*-checkpoint.json*
+*_checkpoint.json*
+smoke-attempt.json*
+smoke-result.json*
+adjudication*.json*
+*-adjudication.json*
+*_adjudication.json*
+benchmark-results*.json*
+benchmark_results*.json*
+reviewed*.json*
+report.json
+final.json
+draft.json
