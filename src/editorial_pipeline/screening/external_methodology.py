@@ -31,7 +31,7 @@ from src.editorial_pipeline.screening.provider_registry import (
     ProviderRegistry,
     authorize_external_provider,
 )
-from src.editorial_pipeline.screening_models import JournalConfig
+from src.editorial_pipeline.screening_models import APIExecutionMetadata, JournalConfig
 
 
 @dataclass(frozen=True)
@@ -40,6 +40,7 @@ class BudgetedAssessment:
     input_tokens: int
     output_tokens: int
     estimated_cost_pln: Decimal
+    execution: APIExecutionMetadata
 
 
 class ExternalMethodologyService:
@@ -141,4 +142,5 @@ class ExternalMethodologyService:
             input_tokens=result.usage.input_tokens,
             output_tokens=result.usage.output_tokens,
             estimated_cost_pln=cost,
+            execution=result.execution,
         )
