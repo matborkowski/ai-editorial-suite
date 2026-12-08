@@ -23,8 +23,9 @@ class TokenPrice:
     output_usd_per_million: Decimal
 
     def __post_init__(self):
-        if self.input_usd_per_million < 0 or self.output_usd_per_million < 0:
-            raise ValueError("Token prices cannot be negative")
+        for price in (self.input_usd_per_million, self.output_usd_per_million):
+            if not isinstance(price, Decimal) or not price.is_finite() or price < 0:
+                raise ValueError("Token prices must be finite nonnegative decimals")
 
 
 @dataclass(frozen=True)
@@ -35,9 +36,17 @@ class BudgetConfig:
     reserve_output_tokens: int = 4096
 
     def __post_init__(self):
-        if self.limit_pln <= 0 or self.usd_to_pln <= 0:
-            raise ValueError("Budget limit and exchange rate must be positive")
-        if self.reserve_output_tokens < 1:
+        for value in (self.limit_pln, self.usd_to_pln):
+            if not isinstance(value, Decimal) or not value.is_finite() or value <= 0:
+                raise ValueError(
+                    "Budget limit and exchange rate must be finite and positive"
+                )
+        if not isinstance(self.price, TokenPrice):
+            raise ValueError("Token price configuration required")
+        if (
+            type(self.reserve_output_tokens) is not int
+            or self.reserve_output_tokens < 1
+        ):
             raise ValueError("Output token reservation must be positive")
 
 
@@ -87,8 +96,8 @@ class BudgetController:
                 yield connection
 
     def estimate_pln(self, input_tokens: int, output_tokens: int) -> Decimal:
-        if input_tokens < 0 or output_tokens < 0:
-            raise ValueError("Token counts cannot be negative")
+        if any(type(n) is not int or n < 0 for n in (input_tokens, output_tokens)):
+            raise ValueError("Token counts must be nonnegative integers")
         usd = (
             Decimal(input_tokens) * self.config.price.input_usd_per_million
             + Decimal(output_tokens) * self.config.price.output_usd_per_million
@@ -125,6 +134,15 @@ class BudgetController:
         try:
             with self._connect() as connection:
                 connection.execute("BEGIN IMMEDIATE")
+                rows = connection.execute(
+                    "SELECT reserved_pln, actual_pln, status FROM budget_entries"
+                ).fetchall()
+                if any(
+                    status == "uncertain"
+                    or (status == "settled" and Decimal(actual) > Decimal(reserved))
+                    for reserved, actual, status in rows
+                ):
+                    raise BudgetError("Budget ledger requires reconciliation")
                 committed = self._committed_total(connection)
                 if committed + amount > self.config.limit_pln:
                     connection.rollback()
@@ -138,7 +156,7 @@ class BudgetController:
                     (reservation_id, str(amount), input_tokens, output),
                 )
                 connection.commit()
-        except sqlite3.Error:
+        except (sqlite3.Error, InvalidOperation):
             raise BudgetError("Budget reservation could not be recorded") from None
 
         return BudgetReservation(reservation_id, amount)
@@ -155,7 +173,7 @@ class BudgetController:
             with self._connect() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
-                    "SELECT status FROM budget_entries WHERE reservation_id = ?",
+                    "SELECT status, reserved_pln FROM budget_entries WHERE reservation_id = ?",
                     (reservation.reservation_id,),
                 ).fetchone()
                 if row is None or row[0] != "reserved":
@@ -172,6 +190,8 @@ class BudgetController:
                 connection.commit()
         except sqlite3.Error:
             raise BudgetError("Actual API usage could not be recorded") from None
+        if actual > Decimal(row[1]):
+            raise BudgetError("Actual cost exceeded reservation; reconciliation required")
         return actual
 
     def mark_uncertain(self, reservation: BudgetReservation) -> None:
