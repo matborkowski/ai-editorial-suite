@@ -102,6 +102,17 @@ class OpenAIProvider(LLMProvider):
     def max_output_tokens(self) -> int:
         return self._max_output_tokens
 
+    def experiment_settings(self) -> dict[str, Any]:
+        """Requested generation settings, without client details or secrets."""
+        return {
+            "provider_id": self.provider_id,
+            "model_id": self.model_id,
+            "reasoning_effort": self._reasoning_effort,
+            "max_output_tokens": self._max_output_tokens,
+            "service_tier": "default",
+            "store": False,
+        }
+
     def assess_with_usage(self, request: MethodologyRequest) -> OpenAIResult:
         """Submit separated fixed instructions and untrusted source data."""
         try:
