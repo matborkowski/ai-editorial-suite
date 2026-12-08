@@ -110,6 +110,7 @@ class OpenAIProvider(LLMProvider):
             "text_format": LLMAssessmentResponse,
             "max_output_tokens": self._max_output_tokens,
             "store": False,
+            "service_tier": "default",
         }
         if self._reasoning_effort is not None:
             call_options["reasoning"] = {"effort": self._reasoning_effort}
