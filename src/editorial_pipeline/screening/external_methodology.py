@@ -62,6 +62,10 @@ class ExternalMethodologyService:
         self._budget = budget
         self._input_token_bound = input_token_bound
 
+    @property
+    def model_id(self) -> str:
+        return self._provider.model_id
+
     def assess(
         self,
         context: AssessmentContext,
