@@ -4,8 +4,10 @@ Construct this service only from trusted deployment configuration. It is not
 a sandbox, and does not authenticate the origin of declared synthetic data.
 """
 
+import hashlib
 from dataclasses import dataclass
 from decimal import Decimal
+from pathlib import Path
 
 from pydantic import ValidationError
 
@@ -66,6 +68,24 @@ class ExternalMethodologyService:
     @property
     def model_id(self) -> str:
         return self._provider.model_id
+
+    def experiment_settings(self) -> dict:
+        """Configuration snapshot; excludes credentials and raw source data."""
+        config = self._budget.config
+        return {
+            "provider": self._provider.experiment_settings(),
+            "input_token_bound": self._input_token_bound,
+            "budget": {
+                "limit_pln": str(config.limit_pln),
+                "usd_to_pln": str(config.usd_to_pln),
+                "input_usd_per_million": str(config.price.input_usd_per_million),
+                "output_usd_per_million": str(config.price.output_usd_per_million),
+                "reserve_output_tokens": config.reserve_output_tokens,
+                "ledger_path_sha256": hashlib.sha256(
+                    str(Path(self._budget.database_path).resolve()).encode("utf-8")
+                ).hexdigest(),
+            },
+        }
 
     def assess(
         self,
