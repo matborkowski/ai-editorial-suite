@@ -1,0 +1,65 @@
+# API Budget Controller
+
+## Purpose
+
+The budget controller provides a persistent, transactional application-level
+spending gate for external LLM requests. It is designed for the AES MVP budget
+of PLN 100, but the limit and pricing must be supplied by deployment
+configuration.
+
+## Behavior
+
+- Uses SQLite transactions (`BEGIN IMMEDIATE`) to serialize reservations
+  across processes sharing the same database.
+- Reserves estimated maximum input/output token cost before dispatch.
+- Uses decimal arithmetic and configurable USD-per-million-token rates and
+  USD/PLN conversion.
+- Reconciles reservations against provider-reported input/output token usage.
+- Keeps the full reservation charged when billing is uncertain.
+- Rejects new reservations that would exceed the configured budget.
+- Does not perform network requests and does not contain API credentials.
+
+## Required integration contract
+
+The caller must:
+1. Estimate or conservatively bound input tokens before dispatch.
+2. Reserve the configured maximum output tokens.
+3. Obtain a reservation before invoking the provider.
+4. Settle using provider-reported usage after a completed response.
+5. Mark the reservation uncertain if request billing cannot be determined.
+6. Never release a reservation merely because the client timed out; the server
+   may have processed and billed the request.
+
+The controller is not yet wired into `OpenAIProvider` or the pipeline. This
+separation prevents the adapter from silently bypassing the authorization
+service.
+
+## Pricing and limits
+
+Do not treat example rates as current OpenAI prices. The application owner must
+verify the selected API model's current input/output prices and configure them
+explicitly, along with a conservative exchange rate. Recheck prices when the
+model or provider pricing changes.
+
+The configured limit is a software-side budget gate, not a billing guarantee.
+Provider-side project limits should also be configured. Taxes, currency
+conversion fees and pricing dimensions not represented by input/output tokens
+must be considered separately.
+
+## Storage
+
+Use a persistent local SQLite database with appropriate filesystem
+permissions and backups. All workers that share one project budget must point
+to the same database. Do not place the ledger in a temporary directory or
+commit it to Git. A lost ledger can invalidate the application's spending
+controls.
+
+## Known limitations
+
+- The module currently models input and output token pricing only.
+- It does not yet account for cached input, tool calls, image/audio tokens or
+  other provider-specific billable dimensions.
+- An actual charge may exceed a reservation if the token estimate or price
+  configuration is wrong; the actual amount is recorded and subsequent calls
+  are blocked once the limit is reached.
+- Human review and provider-side hard spending limits remain necessary.
