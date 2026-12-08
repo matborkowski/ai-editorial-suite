@@ -10,7 +10,7 @@ Experimental Python toolkit for human-in-the-loop pre-desk review of scientific 
 - Independent verification of legacy deterministic text evidence and non-quoting source-location references.
 - Structured findings; scope, methodology and statistics are not assessed by the deterministic engine.
 
-An opt-in offline methodology simulation is integrated with the screening pipeline. It uses a versioned request, bounded structured response, a synthetic-only authorization boundary, source validation, an overlap guard and assessment provenance. The fake provider returns predefined responses, not scientific reasoning. No real LLM provider is connected and no external model calls are made. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
+An opt-in offline methodology simulation is integrated with the screening pipeline. It uses a versioned request, bounded structured response, a synthetic-only authorization boundary, source validation, an overlap guard and assessment provenance. The fake provider returns predefined responses, not scientific reasoning. An experimental OpenAI Responses API adapter and budgeted synthetic-only service are implemented and tested with mocks. No live API call has been performed; default CLI and UI remain offline. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
 
 ## Installation and tests
 
@@ -35,7 +35,7 @@ Install the development tools separately from the supported MVP dependencies:
 
 ```powershell
 python -m pip install -r requirements-dev.txt
-python -m ruff check src tests examples main_editorial.py streamlit_app.py ui_checks
+python -m ruff check src tests examples scientific_benchmark main_editorial.py streamlit_app.py ui_checks
 python -m ruff format --check src tests examples main_editorial.py streamlit_app.py ui_checks
 python -m pytest -q --cov --cov-report=term-missing
 ```
@@ -88,8 +88,32 @@ Do not expose the server to other devices or use real manuscripts.
 See the privacy policy for upload buffering and residual risks.
 
 Optional UI smoke test: `python -m pytest -q ui_checks/check_streamlit_app.py`.
-The core dependency set remains unchanged; CI has separate UI smoke and
+The MVP dependency set includes the OpenAI SDK; CI has separate UI smoke and
 dependency audit jobs.
+
+## Experimental external methodology (synthetic only)
+
+The external service rechecks policy, exact provider/model approval and a shared
+SQLite budget before dispatch. The first live test is restricted to fixed
+synthetic case M001; the separate smoke entry point defaults to dry-run.
+
+```powershell
+python -m scientific_benchmark.api_smoke
+python -m scientific_benchmark.benchmark_runner --split development
+python -m scientific_benchmark.benchmark_runner --split test
+```
+
+These commands make zero API calls. Do not enable live execution until final
+review, CI, account/model access and pricing have been confirmed. See
+[API preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md),
+[budget controls](docs/API_BUDGET_CONTROL.md) and
+[scientific benchmark](scientific_benchmark/README.md).
+The benchmark has 60 synthetic excerpts and requires human adjudication;
+no scientific accuracy results are claimed.
+
+Local preflight baseline at `b131a98` (2026-12-08): 934 tests passed,
+95.76% combined coverage; subsequent formatting and ignore-rule changes
+require final CI verification.
 
 ## Limitations and next steps
 
@@ -99,7 +123,7 @@ Section recognition uses known English headings and Word outline levels, includi
 
 Metadata evidence excerpts are bounded to 240 characters and all deterministic evidence starts unverified until the independent verifier runs. Consistency evidence still retains source paragraphs for traceability. The engine version must be updated when screening behavior changes.
 
-Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Simulated methodology findings use block identifiers and character offsets rather than a quotation field. Observed issues require a reference within an assessed block; missing-information findings may omit a specific reference but require an assessed source area. Incomplete coverage downgrades a no-issues response to insufficient information. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters; short disclosures, paraphrases and encoded text may pass. It is not a data-loss prevention system. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Scientific LLM assessment, controlled report persistence, and broader benchmark evaluation remain to be implemented. A local synthetic-only UI is available, with aggregate uploads and detailed built-in fixture reviews.
+Parser coverage is incomplete. Legacy deterministic evidence verification uses exact case-sensitive substring matching within the cited extracted block and overrides incoming verification statuses. Simulated methodology findings use block identifiers and character offsets rather than a quotation field. Observed issues require a reference within an assessed block; missing-information findings may omit a specific reference but require an assessed source area. Incomplete coverage downgrades a no-issues response to insufficient information. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters; short disclosures, paraphrases and encoded text may pass. It is not a data-loss prevention system. A verified source location confirms only that the location exists; it does not establish scientific validity. All findings require human review. Live scientific LLM assessment and benchmark validation remain pending; controlled production report persistence is not implemented. A local synthetic-only UI is available, with aggregate uploads and detailed built-in fixture reviews.
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 
