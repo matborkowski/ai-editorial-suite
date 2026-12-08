@@ -1,3 +1,5 @@
+import json
+from dataclasses import replace
 from decimal import Decimal
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -142,3 +144,76 @@ def test_no_implicit_call_limit(env):
     with pytest.raises(ValueError, match="max_calls"):
         run(env.service, **dict(env.options, max_calls=0))
     env.client.responses.parse.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("target", "field", "value"),
+    [
+        ("provider", "_reasoning_effort", "high"),
+        ("provider", "_max_output_tokens", 2048),
+        ("service", "_input_token_bound", 21000),
+        ("budget", "usd_to_pln", Decimal("5.50")),
+        ("budget", "limit_pln", Decimal("90")),
+        ("price", "output_usd_per_million", Decimal("12")),
+        ("price", "input_usd_per_million", Decimal("3")),
+        ("budget", "reserve_output_tokens", 2048),
+        ("ledger", "database_path", "other.sqlite3"),
+    ],
+)
+def test_changed_experiment_settings_block_resume(env, target, field, value):
+    run(env.service, **env.options)
+    if target == "provider":
+        setattr(env.service._provider, field, value)
+    elif target == "service":
+        setattr(env.service, field, value)
+    elif target == "budget":
+        env.budget.config = replace(env.budget.config, **{field: value})
+    elif target == "price":
+        price = replace(env.budget.config.price, **{field: value})
+        env.budget.config = replace(env.budget.config, price=price)
+    else:
+        setattr(env.budget, field, value)
+    with pytest.raises(ValueError, match="identity"):
+        run(env.service, **env.options)
+    assert env.client.responses.parse.call_count == 1
+
+
+def test_legacy_checkpoint_cannot_resume(env):
+    state = run(env.service, **env.options)
+    del state["identity"]["checkpoint_version"]
+    del state["identity"]["experiment_settings"]
+    env.options["checkpoint"].write_text(json.dumps(state), encoding="utf-8")
+    with pytest.raises(ValueError, match="identity"):
+        run(env.service, **env.options)
+    assert env.client.responses.parse.call_count == 1
+
+
+def test_reported_model_drift_stops_and_prevents_resume(env):
+    run(env.service, **env.options)
+    env.client.responses.parse.return_value.model = "different-snapshot"
+    state = run(env.service, **dict(env.options, max_calls=5))
+    assert len(state["records"]) == 2
+    assert env.client.responses.parse.call_count == 2
+    with pytest.raises(ValueError, match="model changed"):
+        run(env.service, **env.options)
+    assert env.client.responses.parse.call_count == 2
+
+
+def test_batch_size_can_change_without_invalidating_identity(env):
+    run(env.service, **env.options)
+    state = run(env.service, **dict(env.options, max_calls=2))
+    assert len(state["records"]) == 3
+    assert env.client.responses.parse.call_count == 3
+
+
+def test_settings_changed_during_run_prevents_next_dispatch(env):
+    response = env.client.responses.parse.return_value
+
+    def change_settings(**kwargs):
+        env.service._provider._reasoning_effort = "high"
+        return response
+
+    env.client.responses.parse.side_effect = change_settings
+    state = run(env.service, **dict(env.options, max_calls=3))
+    assert state["records"][-1]["status"] == "unresolved"
+    assert env.client.responses.parse.call_count == 1
