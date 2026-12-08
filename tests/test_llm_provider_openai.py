@@ -1,3 +1,4 @@
+from datetime import datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -154,3 +155,52 @@ def test_reasoning_effort_can_be_disabled(request_envelope):
     )
     provider.assess_methodology(request_envelope)
     assert "reasoning" not in responses.calls[0]
+
+
+def test_execution_metadata_distinguishes_requested_and_reported(request_envelope):
+    response = SimpleNamespace(
+        status="completed",
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
+            assessed_block_ids=("B1",),
+        ),
+        model="test-model-snapshot",
+        id="resp_test",
+        service_tier="default",
+    )
+    provider = OpenAIProvider(
+        model_id="test-model", client=FakeClient(FakeResponses(response))
+    )
+    metadata = provider.assess_with_usage(request_envelope).execution
+    assert metadata.requested_model_id == "test-model"
+    assert metadata.resolved_model_id == "test-model-snapshot"
+    assert metadata.response_id == "resp_test"
+    assert metadata.reported_service_tier == "default"
+    assert metadata.requested_service_tier == "default"
+    assert metadata.reasoning_effort == "medium"
+    assert metadata.max_output_tokens == 4096
+    assert metadata.store is False
+    assert metadata.prompt_version == request_envelope.prompt_version
+    assert metadata.response_schema_version == request_envelope.response_schema_version
+    assert datetime.fromisoformat(metadata.completed_at_utc).utcoffset() == timedelta(0)
+
+
+@pytest.mark.parametrize("value", [None, "", "private source text", "x" * 129, 123])
+def test_unavailable_or_invalid_metadata_is_not_invented(request_envelope, value):
+    response = SimpleNamespace(
+        status="completed",
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
+            assessed_block_ids=("B1",),
+        ),
+        model=value,
+        id=value,
+        service_tier=value,
+    )
+    provider = OpenAIProvider(
+        model_id="test-model", client=FakeClient(FakeResponses(response))
+    )
+    metadata = provider.assess_with_usage(request_envelope).execution
+    assert metadata.resolved_model_id is None
+    assert metadata.response_id is None
+    assert metadata.reported_service_tier is None
