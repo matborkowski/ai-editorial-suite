@@ -148,6 +148,7 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
                         input_tokens=result.input_tokens,
                         output_tokens=result.output_tokens,
                         estimated_cost_pln=str(result.estimated_cost_pln),
+                        execution=result.execution.model_dump(mode="json"),
                         schema_valid=True,
                         source_locations_valid=True,
                         fabricated_data=None,
