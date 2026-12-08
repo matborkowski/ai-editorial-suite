@@ -14,7 +14,7 @@ select = ["E4", "E7", "E9", "F", "I"]
 
 [tool.coverage.run]
 branch = true
-source = ["src", "main_editorial", "examples"]
+source = ["src", "main_editorial", "examples", "scientific_benchmark"]
 omit = [
     "src/editorial_pipeline/rag/*",
     "src/editorial_pipeline/models.py",
