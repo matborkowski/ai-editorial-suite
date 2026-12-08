@@ -157,7 +157,11 @@ def execute_once():
     }
     save(
         result_path,
-        {**summary, "response": result.assessment.model_dump(mode="json")},
+        {
+            **summary,
+            "execution": result.execution.model_dump(mode="json"),
+            "response": result.assessment.model_dump(mode="json"),
+        },
     )
     return summary
 
