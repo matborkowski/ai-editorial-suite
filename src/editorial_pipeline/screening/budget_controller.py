@@ -8,7 +8,7 @@ never performs network access.
 import sqlite3
 import uuid
 from dataclasses import dataclass
-from decimal import Decimal, InvalidOperation, ROUND_CEILING
+from decimal import ROUND_CEILING, Decimal, InvalidOperation
 from pathlib import Path
 
 
