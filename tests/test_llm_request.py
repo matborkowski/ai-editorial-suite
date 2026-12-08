@@ -150,3 +150,39 @@ def test_rejects_excessive_serialized_byte_size():
 def test_rejects_excessive_extraction_warnings(warnings):
     with pytest.raises(ValidationError):
         build_methodology_request(context(block(), warnings=warnings))
+
+
+def test_methodology_v3_version():
+    request = build_methodology_request(context(block()))
+    assert request.prompt_version == "methodology-v3"
+    assert request.response_schema_version == "methodology-response-v3"
+
+
+@pytest.mark.parametrize(
+    "criterion",
+    [
+        "experimental design",
+        "representativeness",
+        "matrix effects",
+        "reproducibility",
+        "pseudoreplication",
+        "causal inference",
+    ],
+)
+def test_methodology_v3_covers_benchmark_domains(criterion):
+    assert criterion in METHODOLOGY_SYSTEM_PROMPT
+
+
+def test_methodology_v3_limits_scope_and_false_positives():
+    assert "do not manufacture findings" in METHODOLOGY_SYSTEM_PROMPT
+    assert "omitted material is absent from the full manuscript" in METHODOLOGY_SYSTEM_PROMPT
+    assert "Do not use tools or external sources." in METHODOLOGY_SYSTEM_PROMPT
+
+
+def test_methodology_v3_preserves_evidence_contract():
+    assert "zero-based Unicode" in METHODOLOGY_SYSTEM_PROMPT
+    assert "observed_issue" in METHODOLOGY_SYSTEM_PROMPT
+    assert "missing_information" in METHODOLOGY_SYSTEM_PROMPT
+    assert "Do not assign finding IDs or evidence verification statuses." in (
+        METHODOLOGY_SYSTEM_PROMPT
+    )
