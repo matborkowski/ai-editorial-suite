@@ -112,6 +112,9 @@ def env(tmp_path, monkeypatch):
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
         output_parsed=response,
+        model="test-model-snapshot",
+        id="resp_pipeline_test",
+        service_tier="default",
         usage=SimpleNamespace(input_tokens=1000, output_tokens=500),
     )
     budget = BudgetController(
@@ -173,6 +176,8 @@ def test_external_success_preserves_rules_and_records_provenance(env):
     assert provenance.method == "llm"
     assert provenance.provider_id == "openai"
     assert provenance.model_id == "test-model"
+    assert provenance.execution.resolved_model_id == "test-model-snapshot"
+    assert provenance.execution.response_id == "resp_pipeline_test"
     assert provenance.prompt_version == PROMPT_VERSION
     assert provenance.response_schema_version == RESPONSE_SCHEMA_VERSION
     assert provenance.supplied_block_count == provenance.assessed_block_count == 2
@@ -182,6 +187,8 @@ def test_external_success_preserves_rules_and_records_provenance(env):
         provenance.estimated_cost_pln == env.budget.committed_pln == Decimal("0.028000")
     )
     summary = result.to_summary().model_dump()
+    assert "execution" not in summary
+    assert "resp_pipeline_test" not in str(summary)
     assert summary["methodology_llm"] is True
     assert "methodology_simulated" not in summary
     assert summary["estimated_cost_pln"] == Decimal("0.028000")
