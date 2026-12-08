@@ -1,9 +1,9 @@
 # AI Editorial Suite — LLM Integration Design
 
-**Version:** 0.3.0  
-**Status:** Offline simulation and experimental external adapter implemented; live validation pending  
-**Date:** 2026-12-08  
-**Target branch:** `feature/openai-integration`  
+**Version:** 0.3.0
+**Status:** Offline simulation and experimental external adapter implemented; live validation pending
+**Date:** 2026-12-08
+**Target branch:** `feature/openai-integration`
 **Verified pre-review baseline:** `df40c32`
 
 ## 1. Purpose

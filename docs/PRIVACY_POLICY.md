@@ -1,7 +1,7 @@
 # AI Editorial Suite — Privacy and Security Policy
 
-**Version:** 0.3.0  
-**Date:** 2026-12-08  
+**Version:** 0.3.0
+**Date:** 2026-12-08
 **Status:** Implemented deterministic, simulation and experimental synthetic-only API controls; live validation pending; confidential deployment not approved.
 
 ## 1. Purpose and scope
