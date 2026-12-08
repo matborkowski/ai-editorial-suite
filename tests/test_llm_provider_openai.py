@@ -1,0 +1,147 @@
+from types import SimpleNamespace
+
+import pytest
+
+from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
+from src.editorial_pipeline.screening.llm_request import (
+    build_methodology_request,
+)
+from src.editorial_pipeline.screening.context_builder import AssessmentContext
+from src.editorial_pipeline.screening.llm_provider_openai import (
+    OpenAIProvider,
+    OpenAIProviderError,
+)
+from src.editorial_pipeline.screening_models import (
+    AssessmentStatus,
+    BlockType,
+    TextBlock,
+)
+
+
+class FakeResponses:
+    def __init__(self, response=None, error=None):
+        self.response = response
+        self.error = error
+        self.calls = []
+
+    def parse(self, **kwargs):
+        self.calls.append(kwargs)
+        if self.error:
+            raise self.error
+        return self.response
+
+
+class FakeClient:
+    def __init__(self, responses):
+        self.responses = responses
+
+
+@pytest.fixture
+def request_envelope():
+    return build_methodology_request(
+        AssessmentContext(
+            assessment="methodology",
+            manuscript_id="SYNTHETIC-001",
+            blocks=(
+                TextBlock(
+                    block_id="B1",
+                    section="methods",
+                    block_type=BlockType.PARAGRAPH,
+                    text="Synthetic analytical procedure.",
+                ),
+            ),
+        )
+    )
+
+
+def test_provider_uses_responses_parse_and_pydantic_schema(request_envelope):
+    expected = LLMAssessmentResponse(
+        status=AssessmentStatus.NO_ISSUES_DETECTED,
+        assessed_block_ids=("B1",),
+    )
+    responses = FakeResponses(SimpleNamespace(status="completed", output_parsed=expected))
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(responses),
+    )
+
+    result = provider.assess_methodology(request_envelope)
+
+    assert result == expected
+    call = responses.calls[0]
+    assert call["model"] == "test-model"
+    assert call["text_format"] is LLMAssessmentResponse
+    assert call["store"] is False
+    assert call["max_output_tokens"] == 4096
+    assert call["input"][0]["role"] == "system"
+    assert call["input"][1]["role"] == "user"
+    assert "Synthetic analytical procedure." in call["input"][1]["content"]
+
+
+def test_model_id_must_be_explicit():
+    with pytest.raises(ValueError):
+        OpenAIProvider(model_id=" " , client=FakeClient(FakeResponses()))
+
+
+def test_non_completed_response_is_rejected(request_envelope):
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(FakeResponses(SimpleNamespace(status="incomplete", output_parsed=None))),
+    )
+    with pytest.raises(OpenAIProviderError, match="not completed"):
+        provider.assess_methodology(request_envelope)
+
+
+def test_missing_parsed_output_is_rejected(request_envelope):
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(FakeResponses(SimpleNamespace(status="completed", output_parsed=None))),
+    )
+    with pytest.raises(OpenAIProviderError, match="no structured"):
+        provider.assess_methodology(request_envelope)
+
+
+def test_provider_error_is_sanitized(request_envelope):
+    class SecretError(Exception):
+        pass
+
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(FakeResponses(error=SecretError("secret manuscript text"))),
+    )
+    with pytest.raises(OpenAIProviderError) as exc:
+        provider.assess_methodology(request_envelope)
+    assert "secret manuscript text" not in str(exc.value)
+
+
+def test_request_validation_happens_before_dispatch(request_envelope):
+    invalid = request_envelope.model_copy(update={"prompt_version": "attacker"})
+    responses = FakeResponses()
+    provider = OpenAIProvider(model_id="test-model", client=FakeClient(responses))
+    with pytest.raises(OpenAIProviderError, match="Invalid methodology request"):
+        provider.assess_methodology(invalid)
+    assert responses.calls == []
+
+
+def test_invalid_configuration_is_rejected():
+    with pytest.raises(ValueError):
+        OpenAIProvider(model_id="test-model", timeout_seconds=0)
+    with pytest.raises(ValueError):
+        OpenAIProvider(model_id="test-model", max_output_tokens=0)
+    with pytest.raises(ValueError):
+        OpenAIProvider(model_id="test-model", reasoning_effort="extreme")
+
+
+def test_reasoning_effort_can_be_disabled(request_envelope):
+    expected = LLMAssessmentResponse(
+        status=AssessmentStatus.NO_ISSUES_DETECTED,
+        assessed_block_ids=("B1",),
+    )
+    responses = FakeResponses(SimpleNamespace(status="completed", output_parsed=expected))
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(responses),
+        reasoning_effort=None,
+    )
+    provider.assess_methodology(request_envelope)
+    assert "reasoning" not in responses.calls[0]
