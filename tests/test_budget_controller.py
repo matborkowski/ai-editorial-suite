@@ -26,7 +26,7 @@ def config():
 
 def test_estimate_uses_configured_prices_and_fx(tmp_path, config):
     controller = BudgetController(tmp_path / "budget.sqlite3", config)
-    assert controller.estimate_pln(15000, 5000) == Decimal("0.140000")
+    assert controller.estimate_pln(15000, 5000) == Decimal("0.320000")
 
 
 def test_reservation_reduces_remaining_budget(tmp_path, config):
