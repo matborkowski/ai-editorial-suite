@@ -1,0 +1,98 @@
+import json
+from types import SimpleNamespace
+from unittest.mock import MagicMock
+
+import pytest
+
+from scientific_benchmark import api_smoke
+from scientific_benchmark.benchmark_runner import load_cases, to_context
+from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
+from src.editorial_pipeline.screening_models import AssessmentStatus
+
+
+@pytest.fixture
+def local(monkeypatch, tmp_path):
+    monkeypatch.setattr(api_smoke.Path, "home", lambda: tmp_path)
+    for name in ("CI", "GITHUB_ACTIONS", "OPENAI_LOG"):
+        monkeypatch.delenv(name, raising=False)
+    for name, value in {
+        "AES_SMOKE_APPROVAL": api_smoke.APPROVAL,
+        "AES_OPENAI_MODEL": "test-model",
+        "OPENAI_API_KEY": "test-key-not-real",
+        "AES_USD_TO_PLN": "4",
+        "AES_INPUT_USD_PER_MILLION": "2",
+        "AES_OUTPUT_USD_PER_MILLION": "10",
+    }.items():
+        monkeypatch.setenv(name, value)
+    factory = MagicMock()
+    client = factory.return_value.__enter__.return_value
+    client.responses.parse.return_value = SimpleNamespace(
+        status="completed",
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
+            assessed_block_ids=("b001",),
+        ),
+        usage=SimpleNamespace(input_tokens=1000, output_tokens=500),
+    )
+    monkeypatch.setattr(api_smoke, "OpenAI", factory)
+    return SimpleNamespace(
+        factory=factory, client=client, root=tmp_path / ".aes-private"
+    )
+
+
+def test_fixed_context_matches_development_fixture():
+    assert api_smoke.smoke_context() == to_context(load_cases("development")[0])
+
+
+def test_default_cli_never_calls_provider(local, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["api_smoke"])
+    assert api_smoke.main() == 0
+    assert json.loads(capsys.readouterr().out)["api_calls"] == 0
+    local.factory.assert_not_called()
+    assert not local.root.exists()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("CI", "true"),
+        ("GITHUB_ACTIONS", "true"),
+        ("OPENAI_LOG", "debug"),
+        ("AES_SMOKE_APPROVAL", ""),
+        ("AES_OPENAI_MODEL", ""),
+        ("OPENAI_API_KEY", ""),
+        ("AES_INPUT_USD_PER_MILLION", "0"),
+        ("AES_USD_TO_PLN", "NaN"),
+        ("AES_OUTPUT_USD_PER_MILLION", "1000000"),
+    ],
+)
+def test_invalid_preflight_never_calls_provider(local, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+    with pytest.raises(ValueError):
+        api_smoke.execute_once()
+    local.factory.assert_not_called()
+    assert not (local.root / "smoke-attempt.json").exists()
+
+
+def test_single_call_and_no_replay(local):
+    result = api_smoke.execute_once()
+    assert result["estimated_cost_pln"] == "0.028000"
+    assert (local.root / "smoke-attempt.json").exists()
+    assert (local.root / "smoke-result.json").exists()
+    assert local.factory.call_args.kwargs["max_retries"] == 0
+    assert local.factory.call_args.kwargs["base_url"] == "https://api.openai.com/v1"
+    assert local.client.responses.parse.call_args.kwargs["store"] is False
+    with pytest.raises(ValueError, match="already exists"):
+        api_smoke.execute_once()
+    local.client.responses.parse.assert_called_once()
+
+
+def test_failed_attempt_cannot_be_retried(local, monkeypatch, capsys):
+    local.client.responses.parse.side_effect = RuntimeError("secret marker")
+    monkeypatch.setattr("sys.argv", ["api_smoke", "--execute"])
+    assert api_smoke.main() == 1
+    assert "secret marker" not in capsys.readouterr().out
+    assert (local.root / "smoke-attempt.json").exists()
+    assert not (local.root / "smoke-result.json").exists()
+    assert api_smoke.main() == 1
+    local.client.responses.parse.assert_called_once()
