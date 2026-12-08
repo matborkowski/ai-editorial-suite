@@ -1,0 +1,63 @@
+# OpenAI Provider Adapter
+
+## Implementation
+
+`OpenAIProvider` implements the provider-neutral `LLMProvider` protocol using
+the official OpenAI Python SDK and the Responses API.
+
+- Uses `responses.parse(..., text_format=LLMAssessmentResponse)` for Pydantic
+  Structured Outputs.
+- Sends the fixed system instructions separately from serialized source blocks.
+- Sets `store=False`.
+- Disables SDK automatic retries (`max_retries=0`) for the default client.
+- Uses a bounded output-token setting and a finite request timeout.
+- Rejects non-completed responses and missing parsed output.
+- Converts provider and parsing failures to sanitized application exceptions.
+- Does not log request content or credentials.
+- Requires an explicit model ID; it does not guess or silently select one.
+
+## Configuration
+
+The adapter accepts an injected SDK-compatible client for tests. Production
+composition should create the SDK client from the `OPENAI_API_KEY` environment
+variable or a secret manager, and inject it into the adapter.
+
+The model ID must be configured separately after confirming that the selected
+model is available to the API project. A ChatGPT product model label is not
+proof that an identically named API model ID exists.
+
+Do not commit API keys, real manuscript text, or request/response payloads.
+
+## Invocation boundary
+
+The adapter itself is not an authorization boundary. It must only be invoked
+through an application service that performs all of the following immediately
+before dispatch:
+
+1. Revalidates the processing request and journal policy.
+2. Checks the deployment-controlled `ProviderRegistry` for the exact provider
+   and model pair.
+3. Enforces data-classification restrictions.
+4. Reserves the maximum estimated cost against a shared budget ledger.
+5. Dispatches only after all checks pass.
+
+No UI or user-controlled configuration may instantiate an approved registry
+or bypass that service.
+
+## Response handling
+
+A successful HTTP request is not sufficient. The response must have completed
+status and a non-null parsed Pydantic object. The application must then perform
+context-bound block/offset validation, output-guard checks, evidence
+verification and provenance assignment.
+
+Refusals, incomplete outputs, API failures and invalid structured responses
+must result in a sanitized failure. Do not retry automatically until request
+idempotency and billing behavior are explicitly designed.
+
+## Limitations
+
+Mock-based tests validate adapter behavior and request construction, not live
+API compatibility, model quality, schema acceptance, billing or data handling.
+The exact model ID and Structured Outputs compatibility must be verified with
+a deliberately small synthetic request after all offline tests pass.
