@@ -74,6 +74,7 @@ def test_provider_uses_responses_parse_and_pydantic_schema(request_envelope):
     assert call["model"] == "test-model"
     assert call["text_format"] is LLMAssessmentResponse
     assert call["store"] is False
+    assert call["service_tier"] == "default"
     assert call["max_output_tokens"] == 4096
     assert call["input"][0]["role"] == "system"
     assert call["input"][1]["role"] == "user"
