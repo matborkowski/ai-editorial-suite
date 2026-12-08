@@ -2,14 +2,14 @@ from types import SimpleNamespace
 
 import pytest
 
-from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
-from src.editorial_pipeline.screening.llm_request import (
-    build_methodology_request,
-)
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
+from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening.llm_provider_openai import (
     OpenAIProvider,
     OpenAIProviderError,
+)
+from src.editorial_pipeline.screening.llm_request import (
+    build_methodology_request,
 )
 from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
