@@ -6,8 +6,7 @@ provider-registry and privacy-policy invocation boundary.
 
 from typing import Any
 
-from openai import OpenAI
-from openai import APIConnectionError, APIError, APITimeoutError
+from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 from pydantic import ValidationError
 
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
