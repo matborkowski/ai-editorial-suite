@@ -1,4 +1,5 @@
 import logging
+from decimal import Decimal
 from enum import Enum
 from pathlib import Path
 from typing import Literal
@@ -8,11 +9,15 @@ from pydantic import BaseModel, ConfigDict, Field
 from src.editorial_pipeline.privacy_models import (
     ProcessingRequest,
 )
+from src.editorial_pipeline.screening.budget_controller import BudgetError
 from src.editorial_pipeline.screening.context_builder import build_methodology_context
 from src.editorial_pipeline.screening.deterministic_engine import (
     DeterministicScreeningEngine,
 )
 from src.editorial_pipeline.screening.evidence_verifier import EvidenceVerifier
+from src.editorial_pipeline.screening.external_methodology import (
+    ExternalMethodologyService,
+)
 from src.editorial_pipeline.screening.llm_invocation import (
     LLMInvocationDenied,
     invoke_demo_methodology,
@@ -33,6 +38,7 @@ from src.editorial_pipeline.screening_models import (
     AssessmentStatus,
     CategoryAssessment,
     JournalConfig,
+    LLMProvenance,
     ManuscriptData,
     ScreeningReport,
 )
@@ -66,10 +72,23 @@ class SimulatedScreeningSummary(ScreeningSummary):
     assessed_block_count: int = Field(ge=0)
 
 
+class ExternalScreeningSummary(ScreeningSummary):
+    """Aggregate output explicitly marked as an external methodology result."""
+
+    methodology_llm: Literal[True] = True
+    supplied_block_count: int = Field(gt=0)
+    assessed_block_count: int = Field(ge=0)
+    model_id: str
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    estimated_cost_pln: Decimal = Field(ge=0, allow_inf_nan=False)
+
+
 class MethodologyErrorCode(str, Enum):
     INVALID_CONTEXT = "invalid_context"
     AUTHORIZATION_DENIED = "authorization_denied"
     PROVIDER_FAILURE = "provider_failure"
+    BUDGET_DENIED = "budget_denied"
     OUTPUT_REJECTED = "output_rejected"
     INVALID_RESPONSE = "invalid_response"
     INTEGRATION_FAILURE = "integration_failure"
@@ -116,6 +135,16 @@ class ScreeningPipelineResult(BaseModel):
                 else {}
             ),
         }
+        if isinstance(provenance, LLMProvenance):
+            return ExternalScreeningSummary(
+                **values,
+                supplied_block_count=provenance.supplied_block_count,
+                assessed_block_count=provenance.assessed_block_count,
+                model_id=provenance.model_id,
+                input_tokens=provenance.input_tokens,
+                output_tokens=provenance.output_tokens,
+                estimated_cost_pln=provenance.estimated_cost_pln,
+            )
         if provenance is not None:
             return SimulatedScreeningSummary(
                 **values,
@@ -190,8 +219,72 @@ def _assess_methodology(
     )
 
 
+def _assess_external_methodology(
+    manuscript: ManuscriptData,
+    service: ExternalMethodologyService,
+    request: ProcessingRequest,
+    config: JournalConfig,
+) -> CategoryAssessment:
+    try:
+        context = build_methodology_context(manuscript)
+        envelope = build_methodology_request(context)
+    except Exception:
+        raise MethodologyAssessmentError(MethodologyErrorCode.INVALID_CONTEXT) from None
+
+    try:
+        result = service.assess(context, request, config)
+    except LLMInvocationDenied:
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.AUTHORIZATION_DENIED
+        ) from None
+    except BudgetError:
+        raise MethodologyAssessmentError(MethodologyErrorCode.BUDGET_DENIED) from None
+    except Exception:
+        raise MethodologyAssessmentError(MethodologyErrorCode.PROVIDER_FAILURE) from None
+
+    try:
+        response = LLMAssessmentResponse.model_validate(result.assessment)
+        LLMOutputGuard().validate(response, envelope)
+        assessed = set(response.assessed_block_ids)
+        if (
+            response.status
+            in {AssessmentStatus.ISSUES_DETECTED, AssessmentStatus.NO_ISSUES_DETECTED}
+            and not assessed
+        ):
+            raise ValueError("Assessment requires assessed source blocks")
+        assessment = to_category_assessment(response, context)
+        assessment.summary = "LLM assessment. " + assessment.summary
+        assessment.limitations.append(
+            "External LLM assessment requires independent human verification."
+        )
+        if len(assessed) < len(envelope.source_data.blocks):
+            if assessment.status == AssessmentStatus.NO_ISSUES_DETECTED:
+                assessment.status = AssessmentStatus.INSUFFICIENT_INFORMATION
+                assessment.summary = "LLM assessment: incomplete source coverage."
+            assessment.limitations.append(
+                "The response identifies only a subset of supplied blocks as assessed."
+            )
+        return CategoryAssessment(
+            **assessment.model_dump(exclude={"provenance"}),
+            provenance=LLMProvenance(
+                model_id=service.model_id,
+                prompt_version=envelope.prompt_version,
+                response_schema_version=envelope.response_schema_version,
+                supplied_block_count=len(envelope.source_data.blocks),
+                assessed_block_count=len(assessed),
+                input_tokens=result.input_tokens,
+                output_tokens=result.output_tokens,
+                estimated_cost_pln=result.estimated_cost_pln,
+            ),
+        )
+    except LLMOutputRejected:
+        raise MethodologyAssessmentError(MethodologyErrorCode.OUTPUT_REJECTED) from None
+    except Exception:
+        raise MethodologyAssessmentError(MethodologyErrorCode.INVALID_RESPONSE) from None
+
+
 def _replace_methodology(
-    report: ScreeningReport, assessment: CategoryAssessment
+    report: ScreeningReport, assessment: CategoryAssessment, *, external: bool = False
 ) -> ScreeningReport:
     # Construct and validate the combined report rather than using unchecked
     # model_copy(update=...). Deterministic findings remain unchanged.
@@ -204,15 +297,21 @@ def _replace_methodology(
         for item in report.limitations
         if item != "Only deterministic editorial checks were performed."
     ]
-    limitations.append(
-        "Methodology integration is an offline simulation, not scientific review."
-    )
+    if external:
+        limitations.append(
+            "External methodology assessment is experimental and requires human review."
+        )
+    else:
+        limitations.append(
+            "Methodology integration is an offline simulation, not scientific review."
+        )
     return ScreeningReport(
         **report.model_dump(exclude={"assessments", "summary", "limitations"}),
         assessments=assessments,
         summary=(
-            "Deterministic screening with optional simulated methodology. "
-            f"{sum(len(item.findings) for item in assessments)} findings. "
+            ("Deterministic screening with optional external LLM methodology. "
+             if external else "Deterministic screening with optional simulated methodology. ")
+            +             f"{sum(len(item.findings) for item in assessments)} findings. "
             "Scope and statistics were not assessed."
         ),
         limitations=limitations,
@@ -220,10 +319,23 @@ def _replace_methodology(
 
 
 class ScreeningPipeline:
-    """Authorized screening with opt-in offline methodology simulation."""
+    """Authorized screening with explicit opt-in methodology services."""
 
-    def __init__(self, *, methodology_provider: LLMProvider | None = None):
+    def __init__(
+        self,
+        *,
+        methodology_provider: LLMProvider | None = None,
+        external_methodology_service: ExternalMethodologyService | None = None,
+    ):
+        if methodology_provider is not None and external_methodology_service is not None:
+            raise ValueError("Select exactly one methodology mode")
+        if (
+            external_methodology_service is not None
+            and type(external_methodology_service) is not ExternalMethodologyService
+        ):
+            raise ValueError("Unapproved external methodology service")
         self._methodology_provider = methodology_provider
+        self._external_methodology_service = external_methodology_service
 
     def run(
         self,
@@ -276,15 +388,25 @@ class ScreeningPipeline:
         status = PipelineStatus.COMPLETED
         error = None
         methodology_error_code = None
-        if self._methodology_provider is not None:
+        external = self._external_methodology_service is not None
+        mode_label = "external LLM" if external else "simulation"
+        if self._methodology_provider is not None or external:
             try:
-                assessment = _assess_methodology(
-                    ingestion.manuscript,
-                    self._methodology_provider,
-                    request,
-                    config,
-                )
-                report = _replace_methodology(report, assessment)
+                if external:
+                    assessment = _assess_external_methodology(
+                        ingestion.manuscript,
+                        self._external_methodology_service,
+                        request,
+                        config,
+                    )
+                else:
+                    assessment = _assess_methodology(
+                        ingestion.manuscript,
+                        self._methodology_provider,
+                        request,
+                        config,
+                    )
+                report = _replace_methodology(report, assessment, external=external)
             except Exception as exc:
                 methodology_error_code = (
                     exc.code
@@ -293,20 +415,22 @@ class ScreeningPipeline:
                 )
                 # A failed or denied simulation must not erase valid rules output.
                 log.warning(
-                    "Methodology simulation failed: run_id=%s code=%s",
+                    "Methodology %s failed: run_id=%s code=%s",
+                    mode_label,
                     ingestion.run_id,
                     methodology_error_code.value,
                 )
                 status = PipelineStatus.PARTIAL
-                error = "Methodology simulation did not complete"
+                error = f"Methodology {mode_label} did not complete"
                 report = _replace_methodology(
                     report,
                     CategoryAssessment(
                         category=AssessmentCategory.METHODOLOGY,
                         status=AssessmentStatus.NOT_ASSESSED,
-                        summary="Methodology simulation did not complete.",
+                        summary=f"{error}.",
                         limitations=[error, methodology_error_code.value],
                     ),
+                    external=external,
                 )
 
         try:
