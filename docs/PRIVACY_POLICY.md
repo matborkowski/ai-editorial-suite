@@ -1,8 +1,8 @@
 # AI Editorial Suite — Privacy and Security Policy
 
-**Version:** 0.2.1  
-**Date:** 2026-12-06  
-**Status:** Implemented deterministic and offline simulation controls; confidential deployment not approved.
+**Version:** 0.3.0  
+**Date:** 2026-12-08  
+**Status:** Implemented deterministic, simulation and experimental synthetic-only API controls; live validation pending; confidential deployment not approved.
 
 ## 1. Purpose and scope
 
@@ -21,7 +21,7 @@ Default deny; explicit authorization; data minimization; separation of policy an
 - CONFIDENTIAL: unpublished or otherwise restricted material.
 - UNKNOWN: classification is not established; deny processing.
 
-The policy evaluator models DEMO (no external AI transfer), LOCAL (future local AI) and API (future external AI) modes. The latter two are policy scenarios, not supported AI integrations.
+The policy evaluator models DEMO (no external AI transfer), LOCAL (future local AI) and API (external AI) modes. LOCAL remains a policy scenario; the experimental API service is restricted to authorized synthetic material.
 
 ## 4. Authorization matrix
 
@@ -36,7 +36,7 @@ The table describes the implemented policy decision logic, **not approval to use
 
 Defaults: UNKNOWN, DEMO, all authorization and AI permission flags false. External transfer is denied unless an API-mode decision satisfies all relevant policy conditions.
 
-The API and local policy decisions do not create an AI connection. Programmatic pipeline calls can accept conditionally authorized requests in these modes and perform deterministic ingestion. The CLI exposes DEMO only. No real confidential processing is approved even if a caller can construct an allowed decision.
+The API and local policy decisions alone do not create an AI connection. Programmatic pipeline calls can accept conditionally authorized requests in these modes and perform deterministic ingestion. The CLI exposes DEMO only. No real confidential processing is approved even if a caller can construct an allowed decision.
 
 ## 5. Implemented controls
 
@@ -51,6 +51,8 @@ The API and local policy decisions do not create an AI connection. Programmatic 
 - The optional methodology invocation boundary re-evaluates policy and allows only declared synthetic DEMO material and the exact built-in fake provider, regardless of permissive API or local flags.
 - Versioned bounded request and response schemas, assessed-block checks, application-assigned provenance and sanitized partial failure codes are implemented. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters, but cannot prevent all source reproduction or leakage.
 
+The separate external methodology service also enforces exact provider/model approval, explicit synthetic API authorization and persistent budget reservation before transfer. The fixed M001 smoke entry point requires explicit local approval, rejects CI execution, disables automatic retries and saves a durable attempt marker. It defaults to dry-run. No live call has been made.
+
 These are application-level controls; they do not sandbox Python, authenticate users, prevent direct calls to low-level utilities or establish complete resource isolation. Frozen models and validated declarations do not establish trusted authorization.
 
 ## 6. Data flow and handling
@@ -61,7 +63,7 @@ Source content is retained in process memory in extracted blocks, sections, full
 
 The ingestion result excludes its manuscript field from default serialization and repr. This does not redact internal reports, arbitrary debugging output or direct access to the manuscript object. Use `to_summary()` for aggregate presentation only; it exposes status, finding count, mandatory human-verification flag and category statuses. Accepted simulated summaries additionally expose a simulation marker and supplied/reported-assessed block counts. Do not serialize or publish the complete internal result.
 
-The supported CLI and UI do not persist reports. No controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last request and predefined response in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
+The supported ordinary CLI and UI do not persist reports. Experimental smoke and benchmark paths persist synthetic structured results, execution metadata and budget records locally; use a private directory outside the repository. No production controlled storage, encryption at rest, retention schedule, deletion mechanism or access-control system is implemented. The fake provider retains its last request and predefined response in memory for testing. Do not treat process termination or garbage collection as verified secure deletion.
 
 The synthetic demo generates its own test document and may display synthetic findings and evidence; it is not a safe template for displaying confidential reports.
 
@@ -110,7 +112,7 @@ Use synthetic fixtures in GitHub, CI, issue trackers, chat tools and development
 - Controlled report display/export, secure persistence, retention and deletion, audit records and incident response.
 - Independent security and privacy assessment, scientific benchmarking, human oversight and documented institutional approval.
 
-No real provider adapter, actual model prompt execution, actual network transfer-boundary check, controlled export or scientific LLM assessment is implemented. The offline invocation gate is not proof of source classification or organizational approval.
+The experimental adapter and transfer-boundary checks are implemented and mock-tested. Actual model execution, provider retention behavior and live network behavior remain unverified. The invocation gate is not proof of source classification or organizational approval. The API request sets store=False; this is not a guarantee of zero retention or confidentiality. No real manuscripts may be transferred.
 
 ## 9. Threats and residual risks
 
