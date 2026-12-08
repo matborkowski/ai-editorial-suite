@@ -1,3 +1,4 @@
+from decimal import Decimal
 from enum import Enum
 from typing import Literal
 
@@ -130,6 +131,31 @@ class AssessmentProvenance(BaseModel):
         return self
 
 
+class LLMProvenance(BaseModel):
+    """Application-assigned metadata for a budgeted external assessment."""
+
+    model_config = ConfigDict(
+        extra="forbid", strict=True, frozen=True, revalidate_instances="always"
+    )
+
+    method: Literal["llm"] = "llm"
+    provider_id: Literal["openai"] = "openai"
+    model_id: str = Field(min_length=1, max_length=128)
+    prompt_version: str = Field(min_length=1, max_length=128)
+    response_schema_version: str = Field(min_length=1, max_length=128)
+    supplied_block_count: int = Field(gt=0)
+    assessed_block_count: int = Field(ge=0)
+    input_tokens: int = Field(ge=0)
+    output_tokens: int = Field(ge=0)
+    estimated_cost_pln: Decimal = Field(ge=0, allow_inf_nan=False)
+
+    @model_validator(mode="after")
+    def validate_counts(self):
+        if self.assessed_block_count > self.supplied_block_count:
+            raise ValueError("Assessed block count exceeds supplied block count")
+        return self
+
+
 class CategoryAssessment(BaseModel):
     category: AssessmentCategory
     status: AssessmentStatus = AssessmentStatus.NOT_ASSESSED
@@ -137,7 +163,7 @@ class CategoryAssessment(BaseModel):
     findings: list[Finding] = Field(default_factory=list)
     assessed_block_ids: list[str] = Field(default_factory=list)
     limitations: list[str] = Field(default_factory=list)
-    provenance: AssessmentProvenance | None = None
+    provenance: AssessmentProvenance | LLMProvenance | None = None
 
     @model_validator(mode="after")
     def validate_assessment(self):
