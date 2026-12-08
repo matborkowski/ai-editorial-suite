@@ -28,6 +28,8 @@ def env(tmp_path):
     client = Mock()
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
+        model="test-model-snapshot",
+        id="resp_benchmark_test",
         output_parsed=LLMAssessmentResponse(
             status=AssessmentStatus.NO_ISSUES_DETECTED,
             assessed_block_ids=("b001",),
@@ -87,6 +89,8 @@ def test_run_records_usage_without_adjudication(env):
     state = run(env.service, **env.options)
     record = state["records"][0]
     assert record["status"] == "completed"
+    assert record["execution"]["resolved_model_id"] == "test-model-snapshot"
+    assert record["execution"]["response_id"] == "resp_benchmark_test"
     assert record["adjudicated"] is False
     assert record["fabricated_data"] is None
     assert (
