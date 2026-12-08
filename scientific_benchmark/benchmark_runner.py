@@ -87,6 +87,8 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
         raise ValueError("Explicit synthetic API authorization required")
     cases = load_cases(split)
     identity = {
+        "checkpoint_version": 2,
+        "experiment_settings": service.experiment_settings(),
         "split": split,
         "repeats": repeats,
         "model_id": service.model_id,
@@ -121,6 +123,9 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
             raise ValueError("Checkpoint identity mismatch")
         if any(r["status"] != "completed" for r in state["records"]):
             raise ValueError("Unresolved run; reconcile ledger before continuing")
+        models = {r["execution"]["resolved_model_id"] for r in state["records"]}
+        if len(models) > 1:
+            raise ValueError("Provider-reported model changed; review experiment")
         done = {(r["case_id"], r["run"]) for r in state["records"]}
         planned = {(c["case_id"], n) for c in cases for n in range(1, repeats + 1)}
         if len(done) != len(state["records"]) or not done <= planned:
@@ -141,6 +146,8 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
                 save(checkpoint, state)
                 calls += 1
                 try:
+                    if service.experiment_settings() != identity["experiment_settings"]:
+                        raise ValueError("Experiment settings changed")
                     result = service.assess(to_context(case), request, config)
                     record.update(
                         status="completed",
@@ -160,6 +167,14 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
                     save(checkpoint, state)
                     return state
                 save(checkpoint, state)
+                # A changed provider-reported model must not silently mix runs.
+                models = {
+                    r["execution"]["resolved_model_id"]
+                    for r in state["records"]
+                    if r["status"] == "completed"
+                }
+                if len(models) > 1:
+                    return state
         return state
     finally:
         lock.unlink()
