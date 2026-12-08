@@ -83,7 +83,7 @@ def test_double_settlement_is_rejected(tmp_path, config):
 
 def test_concurrent_reservations_cannot_exceed_budget(tmp_path):
     config = BudgetConfig(
-        limit_pln=Decimal("0.10"),
+        limit_pln=Decimal("0.50"),
         usd_to_pln=Decimal("4"),
         price=TokenPrice(Decimal("2"), Decimal("10")),
         reserve_output_tokens=4096,
@@ -100,7 +100,8 @@ def test_concurrent_reservations_cannot_exceed_budget(tmp_path):
 
     with ThreadPoolExecutor(max_workers=8) as pool:
         results = list(pool.map(attempt, range(8)))
-    assert any(results)
+    assert sum(results) == 2
+    assert controller.committed_pln == Decimal("0.487680")
     assert controller.committed_pln <= config.limit_pln
 
 
