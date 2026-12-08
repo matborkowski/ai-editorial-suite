@@ -79,7 +79,10 @@ def execute_once():
         ),
         reserve_output_tokens=OUTPUT_BOUND,
     )
-    if min(config.price.input_usd_per_million, config.price.output_usd_per_million) <= 0:
+    if (
+        min(config.price.input_usd_per_million, config.price.output_usd_per_million)
+        <= 0
+    ):
         raise ValueError("Positive reviewed prices required")
 
     root = (Path.home() / ".aes-private").resolve()
