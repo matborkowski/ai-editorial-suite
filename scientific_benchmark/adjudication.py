@@ -118,9 +118,7 @@ def finalize(state, reviewed):
                     raise ValueError("Source finding was changed")
                 if actual.get("outcome") not in OUTCOMES:
                     raise ValueError("Explicit finding outcome required")
-            scored = [
-                {"kind": f["kind"], "outcome": f["outcome"]} for f in findings
-            ]
+            scored = [{"kind": f["kind"], "outcome": f["outcome"]} for f in findings]
         else:
             scored = []
         record = {
