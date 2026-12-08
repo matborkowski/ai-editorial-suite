@@ -88,7 +88,9 @@ class ExternalMethodologyService:
             )
             envelope = build_methodology_request(context)
         except (ValidationError, ProviderApprovalDenied, ValueError):
-            raise LLMInvocationDenied("External methodology authorization denied") from None
+            raise LLMInvocationDenied(
+                "External methodology authorization denied"
+            ) from None
 
         # Conservative byte-based estimate including the response schema and
         # framing allowance. Not a certified model-specific token count.

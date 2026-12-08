@@ -240,7 +240,9 @@ def _assess_external_methodology(
     except BudgetError:
         raise MethodologyAssessmentError(MethodologyErrorCode.BUDGET_DENIED) from None
     except Exception:
-        raise MethodologyAssessmentError(MethodologyErrorCode.PROVIDER_FAILURE) from None
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.PROVIDER_FAILURE
+        ) from None
 
     try:
         response = LLMAssessmentResponse.model_validate(result.assessment)
@@ -280,7 +282,9 @@ def _assess_external_methodology(
     except LLMOutputRejected:
         raise MethodologyAssessmentError(MethodologyErrorCode.OUTPUT_REJECTED) from None
     except Exception:
-        raise MethodologyAssessmentError(MethodologyErrorCode.INVALID_RESPONSE) from None
+        raise MethodologyAssessmentError(
+            MethodologyErrorCode.INVALID_RESPONSE
+        ) from None
 
 
 def _replace_methodology(
@@ -309,9 +313,12 @@ def _replace_methodology(
         **report.model_dump(exclude={"assessments", "summary", "limitations"}),
         assessments=assessments,
         summary=(
-            ("Deterministic screening with optional external LLM methodology. "
-             if external else "Deterministic screening with optional simulated methodology. ")
-            +             f"{sum(len(item.findings) for item in assessments)} findings. "
+            (
+                "Deterministic screening with optional external LLM methodology. "
+                if external
+                else "Deterministic screening with optional simulated methodology. "
+            )
+            + f"{sum(len(item.findings) for item in assessments)} findings. "
             "Scope and statistics were not assessed."
         ),
         limitations=limitations,
@@ -327,7 +334,10 @@ class ScreeningPipeline:
         methodology_provider: LLMProvider | None = None,
         external_methodology_service: ExternalMethodologyService | None = None,
     ):
-        if methodology_provider is not None and external_methodology_service is not None:
+        if (
+            methodology_provider is not None
+            and external_methodology_service is not None
+        ):
             raise ValueError("Select exactly one methodology mode")
         if (
             external_methodology_service is not None

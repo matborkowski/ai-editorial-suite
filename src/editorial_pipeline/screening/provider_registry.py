@@ -30,17 +30,13 @@ class ProviderApproval(BaseModel):
     provider_id: str = Field(min_length=1, max_length=64, pattern=r"^[a-z0-9_-]+$")
     model_id: str = Field(min_length=1, max_length=128)
     enabled: bool = True
-    allowed_classifications: tuple[DataClassification, ...] = Field(
-        min_length=1
-    )
+    allowed_classifications: tuple[DataClassification, ...] = Field(min_length=1)
 
     @model_validator(mode="after")
     def validate_classifications(self):
         if DataClassification.UNKNOWN in self.allowed_classifications:
             raise ValueError("Unknown data classification cannot be approved")
-        if len(set(self.allowed_classifications)) != len(
-            self.allowed_classifications
-        ):
+        if len(set(self.allowed_classifications)) != len(self.allowed_classifications):
             raise ValueError("Duplicate data classifications")
         return self
 
@@ -56,10 +52,7 @@ class ProviderRegistry(BaseModel):
 
     @model_validator(mode="after")
     def validate_unique_pairs(self):
-        pairs = [
-            (item.provider_id, item.model_id)
-            for item in self.approvals
-        ]
+        pairs = [(item.provider_id, item.model_id) for item in self.approvals]
         if len(pairs) != len(set(pairs)):
             raise ValueError("Duplicate provider/model approval")
         return self
@@ -123,9 +116,7 @@ def authorize_external_provider(
         or not decision.external_transfer_allowed
         or decision.classification != processing_request.classification
     ):
-        raise ProviderApprovalDenied(
-            "External processing authorization denied"
-        )
+        raise ProviderApprovalDenied("External processing authorization denied")
 
     return registry.require_approval(
         provider_id=provider_id,

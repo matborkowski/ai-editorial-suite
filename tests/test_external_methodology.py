@@ -49,13 +49,15 @@ def setup(tmp_path):
         usage=SimpleNamespace(input_tokens=1000, output_tokens=500),
     )
     provider = OpenAIProvider(model_id="test-model", client=client)
-    registry = ProviderRegistry(approvals=(
-        ProviderApproval(
-            provider_id="openai",
-            model_id="test-model",
-            allowed_classifications=(DataClassification.SYNTHETIC,),
-        ),
-    ))
+    registry = ProviderRegistry(
+        approvals=(
+            ProviderApproval(
+                provider_id="openai",
+                model_id="test-model",
+                allowed_classifications=(DataClassification.SYNTHETIC,),
+            ),
+        )
+    )
     budget = BudgetController(
         tmp_path / "ledger.sqlite3",
         BudgetConfig(
@@ -67,12 +69,14 @@ def setup(tmp_path):
     context = AssessmentContext(
         assessment="methodology",
         manuscript_id="synthetic",
-        blocks=(TextBlock(
-            block_id="B1",
-            section="methods",
-            block_type=BlockType.PARAGRAPH,
-            text="Synthetic analytical procedure.",
-        ),),
+        blocks=(
+            TextBlock(
+                block_id="B1",
+                section="methods",
+                block_type=BlockType.PARAGRAPH,
+                text="Synthetic analytical procedure.",
+            ),
+        ),
     )
     request = ProcessingRequest(
         classification=DataClassification.SYNTHETIC,
@@ -82,12 +86,20 @@ def setup(tmp_path):
     )
     config = JournalConfig(journal_name="Synthetic", external_ai_allowed=True)
     service = ExternalMethodologyService(
-        provider=provider, registry=registry, budget=budget,
+        provider=provider,
+        registry=registry,
+        budget=budget,
         input_token_bound=20000,
     )
     return SimpleNamespace(
-        client=client, provider=provider, registry=registry, budget=budget,
-        context=context, request=request, config=config, service=service,
+        client=client,
+        provider=provider,
+        registry=registry,
+        budget=budget,
+        context=context,
+        request=request,
+        config=config,
+        service=service,
     )
 
 
@@ -100,10 +112,14 @@ def test_success_settles_usage(setup):
     setup.client.responses.parse.assert_called_once()
 
 
-@pytest.mark.parametrize("classification", [
-    DataClassification.PUBLIC, DataClassification.CONFIDENTIAL,
-    DataClassification.UNKNOWN,
-])
+@pytest.mark.parametrize(
+    "classification",
+    [
+        DataClassification.PUBLIC,
+        DataClassification.CONFIDENTIAL,
+        DataClassification.UNKNOWN,
+    ],
+)
 def test_non_synthetic_denied(setup, classification):
     request = setup.request.model_copy(update={"classification": classification})
     with pytest.raises(LLMInvocationDenied):
@@ -129,8 +145,10 @@ def test_journal_denial(setup):
 
 def test_empty_registry_denies_call(setup):
     service = ExternalMethodologyService(
-        provider=setup.provider, registry=ProviderRegistry(),
-        budget=setup.budget, input_token_bound=20000,
+        provider=setup.provider,
+        registry=ProviderRegistry(),
+        budget=setup.budget,
+        input_token_bound=20000,
     )
     with pytest.raises(LLMInvocationDenied):
         service.assess(setup.context, setup.request, setup.config)
@@ -146,8 +164,10 @@ def test_budget_denies_call(setup):
 
 def test_input_bound_denies_call(setup):
     service = ExternalMethodologyService(
-        provider=setup.provider, registry=setup.registry,
-        budget=setup.budget, input_token_bound=1,
+        provider=setup.provider,
+        registry=setup.registry,
+        budget=setup.budget,
+        input_token_bound=1,
     )
     with pytest.raises(LLMInvocationDenied):
         service.assess(setup.context, setup.request, setup.config)
@@ -162,9 +182,16 @@ def test_incomplete_response_still_settles(setup):
     assert setup.budget.committed_pln == Decimal("0.028000")
 
 
-@pytest.mark.parametrize("usage", [None, SimpleNamespace(
-    input_tokens=-1, output_tokens=500,
-)])
+@pytest.mark.parametrize(
+    "usage",
+    [
+        None,
+        SimpleNamespace(
+            input_tokens=-1,
+            output_tokens=500,
+        ),
+    ],
+)
 def test_missing_or_invalid_usage_keeps_reservation(setup, usage):
     setup.client.responses.parse.return_value.usage = usage
     with pytest.raises(OpenAIProviderError):

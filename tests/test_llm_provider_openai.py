@@ -59,7 +59,9 @@ def test_provider_uses_responses_parse_and_pydantic_schema(request_envelope):
         status=AssessmentStatus.NO_ISSUES_DETECTED,
         assessed_block_ids=("B1",),
     )
-    responses = FakeResponses(SimpleNamespace(status="completed", output_parsed=expected))
+    responses = FakeResponses(
+        SimpleNamespace(status="completed", output_parsed=expected)
+    )
     provider = OpenAIProvider(
         model_id="test-model",
         client=FakeClient(responses),
@@ -80,13 +82,15 @@ def test_provider_uses_responses_parse_and_pydantic_schema(request_envelope):
 
 def test_model_id_must_be_explicit():
     with pytest.raises(ValueError):
-        OpenAIProvider(model_id=" " , client=FakeClient(FakeResponses()))
+        OpenAIProvider(model_id=" ", client=FakeClient(FakeResponses()))
 
 
 def test_non_completed_response_is_rejected(request_envelope):
     provider = OpenAIProvider(
         model_id="test-model",
-        client=FakeClient(FakeResponses(SimpleNamespace(status="incomplete", output_parsed=None))),
+        client=FakeClient(
+            FakeResponses(SimpleNamespace(status="incomplete", output_parsed=None))
+        ),
     )
     with pytest.raises(OpenAIProviderError, match="not completed"):
         provider.assess_methodology(request_envelope)
@@ -95,7 +99,9 @@ def test_non_completed_response_is_rejected(request_envelope):
 def test_missing_parsed_output_is_rejected(request_envelope):
     provider = OpenAIProvider(
         model_id="test-model",
-        client=FakeClient(FakeResponses(SimpleNamespace(status="completed", output_parsed=None))),
+        client=FakeClient(
+            FakeResponses(SimpleNamespace(status="completed", output_parsed=None))
+        ),
     )
     with pytest.raises(OpenAIProviderError, match="no structured"):
         provider.assess_methodology(request_envelope)
@@ -137,7 +143,9 @@ def test_reasoning_effort_can_be_disabled(request_envelope):
         status=AssessmentStatus.NO_ISSUES_DETECTED,
         assessed_block_ids=("B1",),
     )
-    responses = FakeResponses(SimpleNamespace(status="completed", output_parsed=expected))
+    responses = FakeResponses(
+        SimpleNamespace(status="completed", output_parsed=expected)
+    )
     provider = OpenAIProvider(
         model_id="test-model",
         client=FakeClient(responses),

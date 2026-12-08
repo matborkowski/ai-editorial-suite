@@ -39,9 +39,7 @@ def test_reservation_reduces_remaining_budget(tmp_path, config):
 def test_settlement_reconciles_actual_usage(tmp_path, config):
     controller = BudgetController(tmp_path / "budget.sqlite3", config)
     reservation = controller.reserve(input_tokens=10000, output_tokens=4096)
-    actual = controller.settle(
-        reservation, input_tokens=5000, output_tokens=1000
-    )
+    actual = controller.settle(reservation, input_tokens=5000, output_tokens=1000)
     assert actual < reservation.reserved_pln
     assert controller.committed_pln == actual
 

@@ -175,7 +175,10 @@ def test_methodology_v3_covers_benchmark_domains(criterion):
 
 def test_methodology_v3_limits_scope_and_false_positives():
     assert "do not manufacture findings" in METHODOLOGY_SYSTEM_PROMPT
-    assert "omitted material is absent from the full manuscript" in METHODOLOGY_SYSTEM_PROMPT
+    assert (
+        "omitted material is absent from the full manuscript"
+        in METHODOLOGY_SYSTEM_PROMPT
+    )
     assert "Do not use tools or external sources." in METHODOLOGY_SYSTEM_PROMPT
 
 
