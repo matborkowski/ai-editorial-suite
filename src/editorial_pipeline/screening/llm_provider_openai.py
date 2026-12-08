@@ -162,7 +162,9 @@ class OpenAIProvider(LLMProvider):
                 usage,
                 APIExecutionMetadata(
                     requested_model_id=self.model_id,
-                    resolved_model_id=_safe_identifier(getattr(response, "model", None)),
+                    resolved_model_id=_safe_identifier(
+                        getattr(response, "model", None)
+                    ),
                     response_id=_safe_identifier(getattr(response, "id", None)),
                     reasoning_effort=self._reasoning_effort,
                     max_output_tokens=self._max_output_tokens,
