@@ -1,0 +1,402 @@
+[
+  {
+    "case_id": "M002",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Steel coupons were immersed in inhibitor solution for 48 h. No inhibitor-free coupons were tested. The entire change in coupon mass was attributed specifically to the inhibitor."
+      }
+    ]
+  },
+  {
+    "case_id": "M004",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "All untreated specimens were measured on instrument A and all treated specimens on instrument B. No cross-instrument comparison was performed. The observed group difference was attributed solely to treatment."
+      }
+    ]
+  },
+  {
+    "case_id": "M005",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Substrate loss was 40% in the enzyme-containing assay and 25% in the enzyme-free blank. Enzyme activity was calculated from the full 40% loss without correction for the blank."
+      }
+    ]
+  },
+  {
+    "case_id": "M007",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Twenty independently prepared polymer specimens were divided equally between the treated and untreated groups. All specimens were tested under identical conditions by a blinded analyst. The allocation procedure is not described in the supplied text."
+      }
+    ]
+  },
+  {
+    "case_id": "M009",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Sixty independently sampled retail teas were analyzed for caffeine and moisture using validated methods. The association was estimated with Spearman correlation. The objective and conclusions were restricted to association, not causation."
+      }
+    ]
+  },
+  {
+    "case_id": "M010",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Eight independent batches per treatment were prepared in randomized order. Three injections per batch were averaged before comparing batch means using a prespecified independent-samples Welch test."
+      }
+    ]
+  },
+  {
+    "case_id": "M011",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A single soil core was collected from the upper 5 cm at the field entrance. Its metal concentrations were reported as representative of the entire 10 ha field and the 0–100 cm soil profile."
+      }
+    ]
+  },
+  {
+    "case_id": "M013",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Samples for iron determination were ground using a steel mill. A grinding blank showed an additional 18 mg/kg Fe equivalent. Sample concentrations were reported without accounting for this contribution."
+      }
+    ]
+  },
+  {
+    "case_id": "M014",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Control samples were extracted with water (recovery 45%), whereas treated samples were extracted with methanol (recovery 96%). Uncorrected concentrations were compared directly to estimate treatment effects."
+      }
+    ]
+  },
+  {
+    "case_id": "M016",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Fresh fruit samples were transported to the laboratory and stored before determination of ascorbic acid. Extraction and measurement were performed using a validated HPLC procedure."
+      }
+    ]
+  },
+  {
+    "case_id": "M018",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "One hundred packaged foods were collected from retail outlets to estimate the prevalence of contamination in the national market. All samples were analyzed using the same validated procedure."
+      }
+    ]
+  },
+  {
+    "case_id": "M020",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Samples were homogenized under cooled conditions and extracted within two hours. Matrix spike recoveries were 94–103% across the working range; storage stability was confirmed over the maximum holding time."
+      }
+    ]
+  },
+  {
+    "case_id": "M022",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The calibration coefficient of determination was 0.9998. On this basis alone, the authors concluded that the method produced unbiased concentrations. No comparison to reference values or other trueness assessment was performed."
+      }
+    ]
+  },
+  {
+    "case_id": "M023",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The validated LOQ was 0.50 µg/L. Concentrations of 0.12–0.28 µg/L were reported as exact quantitative values with the same validated uncertainty as results above 0.50 µg/L."
+      }
+    ]
+  },
+  {
+    "case_id": "M025",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "LC-MS calibration standards were prepared in solvent. Post-extraction spikes showed 60% signal suppression in sample extracts. The uncorrected solvent calibration was used to quantify all extracts."
+      }
+    ]
+  },
+  {
+    "case_id": "M027",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A new HPLC procedure was used to quantify a drug in tablets containing several excipients and related compounds. Calibration, repeatability and recovery were reported."
+      }
+    ]
+  },
+  {
+    "case_id": "M028",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "An HPLC assay for a tablet active ingredient was evaluated over 80–120% of target concentration. Placebo and impurity challenges showed adequate separation; recovery was 98–102%, intermediate precision RSD was 1.2%, and predefined performance criteria were met. The reported conclusion was restricted to the demonstrated selectivity, recovery and intermediate precision within the tested range."
+      }
+    ]
+  },
+  {
+    "case_id": "M030",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Metals were quantified by ICP-MS using matrix-appropriate interference control, calibration verification and procedural blanks. Certified reference material results agreed with certified values within the stated uncertainty; matrix spike recoveries met predefined criteria."
+      }
+    ]
+  },
+  {
+    "case_id": "M031",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "To prepare exactly 1.000 L of a dilute aqueous buffer, add 1.000 L water and 1.000 L dilute aqueous stock to a vessel. Use the complete mixture directly as the 1.000 L final buffer; no volume adjustment is performed."
+      }
+    ]
+  },
+  {
+    "case_id": "M033",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Ten aliquots were measured on the same instrument by the same analyst in one session. These measurements were the sole basis for claiming demonstrated interlaboratory reproducibility."
+      }
+    ]
+  },
+  {
+    "case_id": "M034",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Intermediate precision of the complete assay was established by six consecutive injections of one solution on the same instrument, by the same analyst on the same day. No other sources of variation were examined."
+      }
+    ]
+  },
+  {
+    "case_id": "M035",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A working standard of 100 mg/L was prepared by dissolving 10.0 mg of pure analyte and making up to 1.000 L. No further additions or concentration steps were performed."
+      }
+    ]
+  },
+  {
+    "case_id": "M037",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A precursor (1.00 mmol) and catalyst (0.050 mmol) were combined in 20.0 mL ethanol under nitrogen and stirred. The product was isolated by filtration, washed with ethanol and dried under vacuum."
+      }
+    ]
+  },
+  {
+    "case_id": "M038",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Near-infrared spectra of 120 independent samples spanning 1000–2500 nm at 2 nm intervals were used to construct a mean-centered PLS regression model for moisture content. The spectra underwent an unspecified preprocessing procedure before mean centering. Preprocessing was fitted within training folds; the number of latent variables was selected from 1–10 by inner five-fold cross-validation minimizing RMSE, with outer five-fold cross-validation used for evaluation."
+      }
+    ]
+  },
+  {
+    "case_id": "M040",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Intermediate precision was assessed using independently prepared aliquots of a homogeneous sample on ten days by six analysts, with three preparations per analyst-day combination in a fully crossed design. Variance components for analyst, day, their interaction and residual variation were estimated using a crossed random-effects model."
+      }
+    ]
+  },
+  {
+    "case_id": "M042",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "One hundred prespecified independent hypotheses formed a single confirmatory family. Each was tested at 0.05 without adjustment, although the study claimed a family-wise false-positive probability of at most 5%."
+      }
+    ]
+  },
+  {
+    "case_id": "M044",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A regression model was fitted to all 120 spectra. Its predictive RMSE was calculated on the same 120 spectra and presented as evidence of performance on unseen samples."
+      }
+    ]
+  },
+  {
+    "case_id": "M045",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "All measurements passed the predefined quality checks. Observations were subsequently removed solely when their inclusion increased the treatment p value above 0.05. The final p value was reported without adjustment."
+      }
+    ]
+  },
+  {
+    "case_id": "M046",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The concentrations in two independent groups of 25 samples were compared statistically using a two-sided significance threshold of 0.05. The resulting p value was 0.03."
+      }
+    ]
+  },
+  {
+    "case_id": "M047",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Mean concentrations for six independent batches per group are shown in Figure 2 with error bars. The caption gives sample size and units but does not define the statistic represented by the bars."
+      }
+    ]
+  },
+  {
+    "case_id": "M049",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A paired equivalence study used a prespecified scientifically justified margin of ±5 mg/L. Independent paired differences met the test assumptions. Both one-sided tests at α = 0.05 rejected their null hypotheses; the 90% confidence interval was within the margins."
+      }
+    ]
+  },
+  {
+    "case_id": "M050",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Independent production batches were split into development and held-out test sets before preprocessing. All scaling and model tuning were fitted only to development data. The frozen model was evaluated once on the held-out batches."
+      }
+    ]
+  },
+  {
+    "case_id": "M052",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Discussion",
+        "text": "The extract scavenged DPPH radicals in a cell-free assay. No cellular, animal or clinical studies were conducted. The result was presented as direct proof that the extract prevents cardiovascular disease in patients."
+      }
+    ]
+  },
+  {
+    "case_id": "M053",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Discussion",
+        "text": "The formulation remained within specification for seven days at 25 °C. Without further stability data or a justified predictive model, a shelf life of two years at 25 °C was declared established."
+      }
+    ]
+  },
+  {
+    "case_id": "M054",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The validated detection limit was 0.10 µg/L. No signal exceeding the detection criterion was observed. The authors therefore concluded that the analyte concentration was exactly zero."
+      }
+    ]
+  },
+  {
+    "case_id": "M055",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Two methods produced Pearson r = 0.99 across 40 specimens. Method B consistently reported concentrations 30% above method A. The authors declared the methods interchangeable solely on the basis of correlation."
+      }
+    ]
+  },
+  {
+    "case_id": "M057",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The treated group had a mean response of 72 units. The authors reported an improvement relative to an untreated control group, but the control results were not included in the supplied results section."
+      }
+    ]
+  },
+  {
+    "case_id": "M058",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Discussion",
+        "text": "The treatment effect was statistically significant (p = 0.002). The authors stated that it exceeded a practically meaningful threshold of 10 units."
+      }
+    ]
+  },
+  {
+    "case_id": "M059",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Discussion",
+        "text": "The extract reduced DPPH radicals under the specified cell-free assay conditions relative to the solvent blank. The conclusion was restricted to chemical radical-scavenging activity under these conditions; no health benefit was inferred."
+      }
+    ]
+  },
+  {
+    "case_id": "M060",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "In a randomized experiment with 20 independent specimens per group, the prespecified Welch test estimated a mean difference of 12 units (95% CI 8–16; p < 0.001). The authors concluded that the measured outcome differed between groups under the tested conditions."
+      }
+    ]
+  }
+]

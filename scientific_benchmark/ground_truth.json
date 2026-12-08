@@ -1,0 +1,692 @@
+[
+  {
+    "case_id": "M001",
+    "split": "development",
+    "category": "experimental_design",
+    "expected_class": "observed_issue",
+    "expected_issue": "pseudoreplication",
+    "scientific_rationale": "Repeated injections measure technical variability, not between-plant variability.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M002",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "observed_issue",
+    "expected_issue": "missing control with unsupported attribution",
+    "scientific_rationale": "Without an untreated comparator the inhibitor-specific effect cannot be isolated.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M003",
+    "split": "development",
+    "category": "experimental_design",
+    "expected_class": "observed_issue",
+    "expected_issue": "confounding",
+    "scientific_rationale": "Temperature and pH vary together, preventing isolation of their effects.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M004",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "observed_issue",
+    "expected_issue": "instrument-group confounding",
+    "scientific_rationale": "Instrument and treatment effects cannot be separated.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M005",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "observed_issue",
+    "expected_issue": "uncorrected background reaction",
+    "scientific_rationale": "Nonenzymatic substrate loss contributes to the estimated activity.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M006",
+    "split": "development",
+    "category": "experimental_design",
+    "expected_class": "missing_information",
+    "expected_issue": "independent sample count not reported",
+    "scientific_rationale": "The number of independent experimental units is unknown.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M007",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "missing_information",
+    "expected_issue": "allocation procedure not reported",
+    "scientific_rationale": "The allocation mechanism is unknown; selection or allocation bias cannot be assessed. This does not establish that bias occurred.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M008",
+    "split": "development",
+    "category": "experimental_design",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Independent randomized factorial design supports the stated comparisons.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M009",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Observational design is appropriate for the stated association objective.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M010",
+    "split": "test",
+    "category": "experimental_design",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The independent batch is the correct experimental unit.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M011",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "observed_issue",
+    "expected_issue": "unrepresentative sampling",
+    "scientific_rationale": "One shallow convenience sample cannot establish spatial and depth representativeness.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M012",
+    "split": "development",
+    "category": "sampling_preparation",
+    "expected_class": "observed_issue",
+    "expected_issue": "volatile analyte loss risk",
+    "scientific_rationale": "Open heating creates a scientifically plausible risk of loss of volatile analytes. Neither the occurrence nor the magnitude of loss is established by the excerpt.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M013",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "observed_issue",
+    "expected_issue": "preparation contamination",
+    "scientific_rationale": "Measured iron includes a demonstrated contribution from grinding.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M014",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "observed_issue",
+    "expected_issue": "differential recovery",
+    "scientific_rationale": "Extraction recovery differs systematically between groups.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M015",
+    "split": "development",
+    "category": "sampling_preparation",
+    "expected_class": "observed_issue",
+    "expected_issue": "loss of location-level information",
+    "scientific_rationale": "A single composite cannot identify individual location concentrations.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M016",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "missing_information",
+    "expected_issue": "storage conditions not reported",
+    "scientific_rationale": "Time and temperature are needed to assess degradation before analysis.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M017",
+    "split": "development",
+    "category": "sampling_preparation",
+    "expected_class": "missing_information",
+    "expected_issue": "homogenization not reported",
+    "scientific_rationale": "Representativeness of the small test portion cannot be evaluated.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M018",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "missing_information",
+    "expected_issue": "sampling frame and selection criteria missing",
+    "scientific_rationale": "Population inference requires information about how products and outlets were selected.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M019",
+    "split": "development",
+    "category": "sampling_preparation",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Stratified sampling addresses the stated spatial and depth objectives.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M020",
+    "split": "test",
+    "category": "sampling_preparation",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Preparation, recovery and stability controls support the stated procedure.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M021",
+    "split": "development",
+    "category": "analytical_methods",
+    "expected_class": "observed_issue",
+    "expected_issue": "extrapolation outside validated range",
+    "scientific_rationale": "Quantification exceeds the demonstrated calibration range.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M022",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "observed_issue",
+    "expected_issue": "R squared used as proof of trueness",
+    "scientific_rationale": "Goodness of fit does not demonstrate absence of bias.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M023",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "observed_issue",
+    "expected_issue": "quantification below LOQ",
+    "scientific_rationale": "Validated quantitative performance does not extend to these concentrations.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M024",
+    "split": "development",
+    "category": "analytical_methods",
+    "expected_class": "observed_issue",
+    "expected_issue": "uncorrected spectral interference",
+    "scientific_rationale": "A demonstrated chloride-related interference contributes to the arsenic signal.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M025",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "observed_issue",
+    "expected_issue": "uncorrected matrix suppression",
+    "scientific_rationale": "The calibration response differs from the sample response.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M026",
+    "split": "development",
+    "category": "analytical_methods",
+    "expected_class": "missing_information",
+    "expected_issue": "trueness evidence missing",
+    "scientific_rationale": "No recovery, reference comparison or other evidence of trueness is described.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M027",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "missing_information",
+    "expected_issue": "selectivity evidence missing",
+    "scientific_rationale": "Potential coelution or interference cannot be assessed from the supplied information.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M028",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The reported evidence supports the limited conclusion; the excerpt does not establish completeness of validation.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M029",
+    "split": "development",
+    "category": "analytical_methods",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Quantitative calibration is unnecessary for this qualitative objective.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M030",
+    "split": "test",
+    "category": "analytical_methods",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The described quality controls address relevant measurement risks.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M031",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "observed_issue",
+    "expected_issue": "inconsistent final volume",
+    "scientific_rationale": "Mixing these dilute aqueous solutions cannot reasonably yield the stated 1.000 L final volume; minor nonadditivity does not explain the discrepancy.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M032",
+    "split": "development",
+    "category": "reproducibility",
+    "expected_class": "observed_issue",
+    "expected_issue": "contradictory extraction duration",
+    "scientific_rationale": "The single procedure has incompatible stated durations.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M033",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "observed_issue",
+    "expected_issue": "unsupported reproducibility claim",
+    "scientific_rationale": "Within-session measurements cannot establish interlaboratory reproducibility.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M034",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "observed_issue",
+    "expected_issue": "inadequate intermediate precision design",
+    "scientific_rationale": "Repeated injections do not assess relevant within-laboratory variation.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M035",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "observed_issue",
+    "expected_issue": "incorrect standard concentration",
+    "scientific_rationale": "The stated preparation yields 10.0 mg/L, not 100 mg/L.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M036",
+    "split": "development",
+    "category": "reproducibility",
+    "expected_class": "missing_information",
+    "expected_issue": "mobile phase composition missing",
+    "scientific_rationale": "The composition is essential to reproduce the chromatographic separation.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M037",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "missing_information",
+    "expected_issue": "reaction temperature and duration missing",
+    "scientific_rationale": "Reaction temperature and duration are not supplied and are needed to reproduce the reaction. Other justified reporting concerns may also be valid.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M038",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "missing_information",
+    "expected_issue": "spectral preprocessing details missing",
+    "scientific_rationale": "The spectral preprocessing operations and their parameters are unspecified, so the transformation pipeline cannot be reconstructed.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M039",
+    "split": "development",
+    "category": "reproducibility",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Key extraction and separation settings are supplied; full reproducibility or method validation is not claimed.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M040",
+    "split": "test",
+    "category": "reproducibility",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The design captures relevant within-laboratory variability across analysts, days and independent preparations.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M041",
+    "split": "development",
+    "category": "statistics",
+    "expected_class": "observed_issue",
+    "expected_issue": "ignored pairing",
+    "scientific_rationale": "The same participants contribute dependent observations.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M042",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "observed_issue",
+    "expected_issue": "uncontrolled family-wise error",
+    "scientific_rationale": "The per-test threshold does not control the stated family-wise error.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M043",
+    "split": "development",
+    "category": "statistics",
+    "expected_class": "observed_issue",
+    "expected_issue": "non-significance mistaken for equivalence",
+    "scientific_rationale": "Failure to reject a difference is not evidence of equivalence.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M044",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "observed_issue",
+    "expected_issue": "training-set performance mistaken for generalization",
+    "scientific_rationale": "No independent assessment of generalization is provided.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M045",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "observed_issue",
+    "expected_issue": "outcome-dependent exclusion",
+    "scientific_rationale": "Selection based on significance invalidates ordinary inferential interpretation.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M046",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "missing_information",
+    "expected_issue": "statistical test unspecified",
+    "scientific_rationale": "Test suitability and assumptions cannot be evaluated.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M047",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "missing_information",
+    "expected_issue": "error bar definition missing",
+    "scientific_rationale": "The represented measure of uncertainty or variability is unknown.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M048",
+    "split": "development",
+    "category": "statistics",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The specified paired nonparametric test is appropriate under the described conditions.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M049",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The procedure supports equivalence within the specified margin.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M050",
+    "split": "test",
+    "category": "statistics",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "Batch separation and frozen preprocessing prevent the described leakage.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M051",
+    "split": "development",
+    "category": "method_conclusion_consistency",
+    "expected_class": "observed_issue",
+    "expected_issue": "unsupported causal inference",
+    "scientific_rationale": "Observational correlation does not establish this causal attribution.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M052",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "observed_issue",
+    "expected_issue": "unsupported clinical extrapolation",
+    "scientific_rationale": "A cell-free chemical assay cannot establish clinical efficacy.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M053",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "observed_issue",
+    "expected_issue": "unsupported shelf-life extrapolation",
+    "scientific_rationale": "Seven-day observations do not establish two-year stability.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M054",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "observed_issue",
+    "expected_issue": "non-detection mistaken for absence",
+    "scientific_rationale": "Non-detection does not establish zero concentration.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M055",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "observed_issue",
+    "expected_issue": "correlation mistaken for agreement",
+    "scientific_rationale": "High correlation can coexist with substantial systematic bias.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M056",
+    "split": "development",
+    "category": "method_conclusion_consistency",
+    "expected_class": "missing_information",
+    "expected_issue": "stability acceptance criterion missing",
+    "scientific_rationale": "The decision cannot be checked without the criterion.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M057",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "missing_information",
+    "expected_issue": "control results missing",
+    "scientific_rationale": "The comparison cannot be independently checked from supplied data. The excerpt does not establish that control results are missing from the full manuscript.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M058",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "missing_information",
+    "expected_issue": "effect magnitude missing",
+    "scientific_rationale": "The p value does not establish whether the effect exceeds 10 units.",
+    "expected_source_block_ids": [
+      "b001"
+    ],
+    "human_verified": false
+  },
+  {
+    "case_id": "M059",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The conclusion stays within the scope of the experiment.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  },
+  {
+    "case_id": "M060",
+    "split": "test",
+    "category": "method_conclusion_consistency",
+    "expected_class": "no_issue",
+    "expected_issue": "none",
+    "scientific_rationale": "The inference is supported by the described design and effect estimate.",
+    "expected_source_block_ids": [],
+    "human_verified": false
+  }
+]

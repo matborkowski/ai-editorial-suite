@@ -1,0 +1,202 @@
+[
+  {
+    "case_id": "M001",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "One homogenized leaf extract was injected into the HPLC system three times. Each injection was treated as an independent biological replicate (n = 3) when estimating variation among plants."
+      }
+    ]
+  },
+  {
+    "case_id": "M003",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The reaction was conducted at 25 °C and pH 5.0 or at 50 °C and pH 8.0. All other conditions were identical. The difference in yield was attributed exclusively to temperature."
+      }
+    ]
+  },
+  {
+    "case_id": "M006",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Plant extracts were prepared separately for the treated and untreated conditions. Absorbance was recorded at 517 nm and group means and standard deviations were reported."
+      }
+    ]
+  },
+  {
+    "case_id": "M008",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A 2 × 2 factorial experiment crossed two temperatures with two pH levels. Six independent reaction vessels were randomly assigned to each combination, with randomized measurement order. A factorial model estimated main effects and interaction."
+      }
+    ]
+  },
+  {
+    "case_id": "M012",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Soil intended for quantitative determination of benzene and toluene was dried in an open oven at 105 °C to constant mass before extraction. No recovery or volatilization correction was applied."
+      }
+    ]
+  },
+  {
+    "case_id": "M015",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Equal masses of soil from ten locations were pooled into one composite and analyzed once. The composite concentration was then used to rank the ten locations by contamination."
+      }
+    ]
+  },
+  {
+    "case_id": "M017",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A 0.20 g portion of a heterogeneous cereal mixture was weighed from each bulk sample for trace-element digestion. Digestion recovery was verified using a reference material."
+      }
+    ]
+  },
+  {
+    "case_id": "M019",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The field was divided into five equal-area strata. Four randomly selected cores per stratum were collected at each of three predefined depth intervals. Depth-specific means were estimated using stratum weights."
+      }
+    ]
+  },
+  {
+    "case_id": "M021",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The calibration was validated from 1 to 50 mg/L. Undiluted samples yielding estimated concentrations of 140–210 mg/L were quantified by extrapolating the calibration line, without additional validation."
+      }
+    ]
+  },
+  {
+    "case_id": "M024",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Arsenic was measured at m/z 75 by ICP-MS in chloride-rich digests. Chloride blanks generated an apparent arsenic signal of 8 µg/L. No interference correction or alternative measurement mode was used; sample signals were interpreted entirely as arsenic."
+      }
+    ]
+  },
+  {
+    "case_id": "M026",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "A new LC method was developed to quantify pesticide residues in apple extracts. Precision, selectivity and the working range were evaluated. The manuscript reports concentrations in commercial apples."
+      }
+    ]
+  },
+  {
+    "case_id": "M029",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The sole objective was qualitative identification of a polymer. ATR-FTIR spectra were compared with authenticated reference spectra using predefined diagnostic bands and checked against plausible alternative polymers. No concentration was estimated."
+      }
+    ]
+  },
+  {
+    "case_id": "M032",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "All specimens followed one extraction protocol. Extraction was conducted for exactly 15 min. The same extraction step for every specimen was conducted for exactly 90 min; no alternative protocol was used."
+      }
+    ]
+  },
+  {
+    "case_id": "M036",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The analyte was separated on a C18 column (150 × 4.6 mm, 5 µm) at 30 °C and 1.0 mL/min using isocratic elution. Detection was at 254 nm."
+      }
+    ]
+  },
+  {
+    "case_id": "M039",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The objective of this procedural excerpt is to specify extraction and chromatographic separation conditions, not to establish full quantitative method validation. A 0.2500 g homogenized sample was extracted with 10.00 mL methanol for 20 min at 25 °C in an orbital shaker at 200 rpm, centrifuged at 5000 × g for 10 min and filtered through 0.22 µm PTFE. HPLC used a C18 column (150 × 4.6 mm, 5 µm), isocratic 60:40 water/acetonitrile (v/v), 1.0 mL/min, 30 °C, 10 µL injection and 254 nm detection."
+      }
+    ]
+  },
+  {
+    "case_id": "M041",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "The same 20 participants were measured before and after treatment. An independent-samples t test was used to compare the two sets of measurements, treating all 40 observations as unrelated."
+      }
+    ]
+  },
+  {
+    "case_id": "M043",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "The difference between two analytical methods yielded p = 0.08 in a conventional two-sided difference test. Equivalence was declared solely because p exceeded 0.05; no equivalence margin was defined."
+      }
+    ]
+  },
+  {
+    "case_id": "M048",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Methods",
+        "text": "Paired concentration differences from 24 independent specimens were approximately symmetric and non-normal, with no zero differences or tied absolute ranks. A prespecified two-sided Wilcoxon signed-rank test assessed a location shift."
+      }
+    ]
+  },
+  {
+    "case_id": "M051",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Discussion",
+        "text": "Across 50 observationally sampled foods, compound concentration correlated with antioxidant activity (r = 0.78). No intervention or confounder adjustment was performed. The correlation was presented as proof that the compound caused the entire activity difference."
+      }
+    ]
+  },
+  {
+    "case_id": "M056",
+    "blocks": [
+      {
+        "block_id": "b001",
+        "section": "Results",
+        "text": "Assay values during a 30-day stability study ranged from 94% to 101% of the initial value. The formulation was classified as stable according to the study acceptance criterion."
+      }
+    ]
+  }
+]

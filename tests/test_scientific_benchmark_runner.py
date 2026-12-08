@@ -1,0 +1,113 @@
+from decimal import Decimal
+from types import SimpleNamespace
+from unittest.mock import Mock
+
+import pytest
+
+from scientific_benchmark.benchmark_runner import load_cases, run, to_context
+from src.editorial_pipeline.privacy_models import DataClassification, ProcessingRequest
+from src.editorial_pipeline.screening.budget_controller import (
+    BudgetConfig,
+    BudgetController,
+    TokenPrice,
+)
+from src.editorial_pipeline.screening.external_methodology import (
+    ExternalMethodologyService,
+)
+from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
+from src.editorial_pipeline.screening.llm_provider_openai import OpenAIProvider
+from src.editorial_pipeline.screening.provider_registry import (
+    ProviderApproval,
+    ProviderRegistry,
+)
+from src.editorial_pipeline.screening_models import AssessmentStatus, JournalConfig
+
+
+@pytest.fixture
+def env(tmp_path):
+    client = Mock()
+    client.responses.parse.return_value = SimpleNamespace(
+        status='completed',
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED, assessed_block_ids=('b001',),
+        ),
+        usage=SimpleNamespace(input_tokens=1000, output_tokens=500),
+    )
+    budget = BudgetController(tmp_path / 'ledger.sqlite3', BudgetConfig(
+        limit_pln=Decimal('100'), usd_to_pln=Decimal('4'),
+        price=TokenPrice(Decimal('2'), Decimal('10')),
+    ))
+    service = ExternalMethodologyService(
+        provider=OpenAIProvider(model_id='test-model', client=client),
+        registry=ProviderRegistry(approvals=(ProviderApproval(
+            provider_id='openai', model_id='test-model',
+            allowed_classifications=(DataClassification.SYNTHETIC,),
+        ),)), budget=budget, input_token_bound=20000,
+    )
+    return SimpleNamespace(client=client, budget=budget, service=service, options=dict(
+        request=ProcessingRequest(classification='synthetic', mode='api',
+                                  processing_authorized=True, provider_approved=True),
+        config=JournalConfig(journal_name='Synthetic', external_ai_allowed=True),
+        split='development', checkpoint=tmp_path / 'checkpoint.json', max_calls=1,
+    ))
+
+
+@pytest.mark.parametrize(('split', 'count'), [('development', 20), ('test', 40)])
+def test_fixtures(split, count):
+    cases = load_cases(split)
+    assert len(cases) == count
+    for case in cases:
+        assert to_context(case).blocks[0].text == case['blocks'][0]['text']
+
+
+def test_run_records_usage_without_adjudication(env):
+    state = run(env.service, **env.options)
+    record = state['records'][0]
+    assert record['status'] == 'completed'
+    assert record['adjudicated'] is False
+    assert record['fabricated_data'] is None
+    assert Decimal(record['estimated_cost_pln']) == env.budget.committed_pln == Decimal('0.028000')
+    payload = str(env.client.responses.parse.call_args)
+    assert 'scientific_rationale' not in payload
+    assert 'expected_class' not in payload
+    assert 'expected_issue' not in payload
+    assert 'M001' not in payload
+
+
+def test_resume_does_not_repeat_completed_run(env):
+    first = run(env.service, **env.options)
+    second = run(env.service, **env.options)
+    assert len(second['records']) == 2
+    assert first['records'][0] == second['records'][0]
+    assert second['records'][1]['run'] == 2
+    assert env.client.responses.parse.call_count == 2
+
+
+def test_failure_halts_and_blocks_resume(env):
+    env.client.responses.parse.side_effect = RuntimeError('secret marker')
+    state = run(env.service, **env.options)
+    assert state['records'][0]['status'] == 'unresolved'
+    assert 'secret marker' not in str(state)
+    with pytest.raises(ValueError, match='Unresolved'):
+        run(env.service, **env.options)
+    assert env.client.responses.parse.call_count == 1
+
+
+def test_split_change_rejected(env):
+    run(env.service, **env.options)
+    with pytest.raises(ValueError, match='identity'):
+        run(env.service, **dict(env.options, split='test'))
+    assert env.client.responses.parse.call_count == 1
+
+
+def test_permission_required(env):
+    request = env.options['request'].model_copy(update={'provider_approved': False})
+    with pytest.raises(ValueError, match='authorization'):
+        run(env.service, **dict(env.options, request=request))
+    env.client.responses.parse.assert_not_called()
+
+
+def test_no_implicit_call_limit(env):
+    with pytest.raises(ValueError, match='max_calls'):
+        run(env.service, **dict(env.options, max_calls=0))
+    env.client.responses.parse.assert_not_called()
