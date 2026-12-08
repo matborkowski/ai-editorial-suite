@@ -1,9 +1,9 @@
 # AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.2.3
+Version: 0.2.4
 Status: Target MVP specification with implemented baseline
-Date: 2026-12-06
+Date: 2026-12-08
 
 ## 1. Project objective
 
@@ -54,7 +54,7 @@ The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Scie
 - Aggregate CLI output and local synthetic-only Streamlit UI; no controlled report export or persistence.
 - Opt-in synthetic-only methodology simulation integrated into screening, with bounded versioned requests/responses, provenance, source validation, overlap guard and partial-processing behavior.
 
-Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. Scientific LLM assessment, broader independent benchmarking and controlled persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
+Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. An experimental OpenAI adapter, trusted-configuration registry, budgeted synthetic-only invocation, execution provenance and offline adjudication bridge are implemented. Live API compatibility, independent scientific benchmarking and controlled production persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
 
 ## 3. Assessment categories
 
@@ -78,7 +78,7 @@ the manuscript type and journal policy.
 7. Controlled report persistence
 8. Human editorial verification
 
-The target architecture combines deterministic rules and language models. Deterministic screening is the default. An optional offline fake provider contributes methodology findings before final evidence verification; rejected simulations preserve deterministic findings with PARTIAL status. The CLI remains deterministic and aggregate-only. Real-provider integration and persistence remain outstanding.
+The target architecture combines deterministic rules and language models. Deterministic screening is the default. An optional offline fake provider contributes methodology findings before final evidence verification; rejected simulations preserve deterministic findings with PARTIAL status. The CLI remains deterministic and aggregate-only. The real-provider adapter is implemented but not live-validated; external invocation is explicit and synthetic-only. Production persistence remains outstanding.
 
 ## 5. Core data models
 
@@ -92,6 +92,7 @@ The target architecture combines deterministic rules and language models. Determ
 - ScreeningSummary
 - SourceReference (non-quoting methodology pointers)
 - AssessmentProvenance (simulated assessment metadata)
+- LLMProvenance and APIExecutionMetadata (external assessment metadata)
 
 ## 6. Finding severity
 
@@ -157,11 +158,11 @@ No external AI calls. This is the only supported CLI mode. The local UI accepts 
 Local document processing and local language models.
 Subject to institutional and journal authorization.
 
-### API mode (policy scenario; provider integration pending)
+### API mode (experimental synthetic-only integration)
 
 External language model processing.
 Requires explicit authorization and appropriate
-provider data-processing conditions.
+provider data-processing conditions. The separate one-shot M001 smoke entry point defaults to dry-run; the ordinary CLI and UI do not expose live calls. No live dispatch is approved yet.
 
 ## 11. Scientific evaluation
 
@@ -180,7 +181,7 @@ Evaluation will use synthetic manuscripts and
 appropriately licensed public scientific documents
 with independently annotated reference findings.
 
-The eight-scenario offline contract benchmark checks technical behavior only; it cannot measure scientific accuracy because responses are predefined.
+The eight-scenario offline contract benchmark checks technical behavior only; it cannot measure scientific accuracy because responses are predefined. A separate 60-case synthetic scientific benchmark (20 development, 40 test) uses three planned repetitions, checkpoint identity, and manual adjudication. Reference labels remain independently unverified; no live results exist.
 
 ## 12. Testing requirements
 
