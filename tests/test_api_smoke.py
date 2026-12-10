@@ -19,7 +19,7 @@ def local(monkeypatch, tmp_path):
         "AES_SMOKE_APPROVAL": api_smoke.APPROVAL,
         "AES_OPENAI_MODEL": "test-model",
         "OPENAI_API_KEY": "test-key-not-real",
-        "AES_USD_TO_PLN": "4",
+        "AES_USD_TO_PLN": "5.50",
         "AES_INPUT_USD_PER_MILLION": "2",
         "AES_OUTPUT_USD_PER_MILLION": "10",
         "AES_CACHED_INPUT_USD_PER_MILLION": "0.10",
@@ -80,7 +80,7 @@ def test_invalid_preflight_never_calls_provider(local, monkeypatch, name, value)
 
 def test_single_call_and_no_replay(local):
     result = api_smoke.execute_once()
-    assert result["estimated_cost_pln"] == "0.030000"
+    assert result["estimated_cost_pln"] == "0.041250"
     assert result["cached_tokens"] is None
     assert result["cache_write_tokens"] is None
     assert result["reasoning_tokens"] is None
@@ -144,7 +144,7 @@ def test_smoke_reports_detailed_usage(local):
     assert result["cached_tokens"] == 500
     assert result["cache_write_tokens"] == 1000
     assert result["reasoning_tokens"] == 300
-    assert result["estimated_cost_pln"] == "0.038200"
+    assert result["estimated_cost_pln"] == "0.052525"
 
     saved = json.loads((local.root / "smoke-result.json").read_text(encoding="utf-8"))
 
@@ -153,3 +153,25 @@ def test_smoke_reports_detailed_usage(local):
     assert settings["cached_input_usd_per_million"] == "0.10"
     assert settings["cache_write_usd_per_million"] == "2.50"
     local.client.responses.parse.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    ("name", "value"),
+    [
+        ("AES_INPUT_USD_PER_MILLION", "1.99"),
+        ("AES_OUTPUT_USD_PER_MILLION", "9.99"),
+        ("AES_CACHED_INPUT_USD_PER_MILLION", "0"),
+        ("AES_CACHED_INPUT_USD_PER_MILLION", "0.09"),
+        ("AES_CACHE_WRITE_USD_PER_MILLION", "0"),
+        ("AES_CACHE_WRITE_USD_PER_MILLION", "2.49"),
+        ("AES_USD_TO_PLN", "5.49"),
+    ],
+)
+def test_underpriced_configuration_denies_dispatch(local, monkeypatch, name, value):
+    monkeypatch.setenv(name, value)
+
+    with pytest.raises(ValueError, match="reviewed minimum"):
+        api_smoke.execute_once()
+
+    local.factory.assert_not_called()
+    assert not local.root.exists()

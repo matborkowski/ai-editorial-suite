@@ -88,11 +88,16 @@ def execute_once():
         ),
         reserve_output_tokens=OUTPUT_BOUND,
     )
-    if (
-        min(config.price.input_usd_per_million, config.price.output_usd_per_million)
-        <= 0
-    ):
-        raise ValueError("Positive reviewed prices required")
+    minimum_prices = (
+        (config.price.input_usd_per_million, Decimal("2")),
+        (config.price.output_usd_per_million, Decimal("10")),
+        (config.price.cached_input_usd_per_million, Decimal("0.10")),
+        (config.price.cache_write_usd_per_million, Decimal("2.50")),
+        (config.usd_to_pln, Decimal("5.50")),
+    )
+
+    if any(value is None or value < minimum for value, minimum in minimum_prices):
+        raise ValueError("Pricing configuration below reviewed minimum")
 
     root = (Path.home() / ".aes-private").resolve()
     if root == REPO or REPO in root.parents:
