@@ -215,3 +215,160 @@ def test_invalid_source_still_settles(setup):
     with pytest.raises(OpenAIProviderError, match="rejected"):
         setup.service.assess(setup.context, setup.request, setup.config)
     assert setup.budget.committed_pln == Decimal("0.028000")
+
+
+@pytest.fixture
+def cache_setup(setup, tmp_path):
+    setup.budget = BudgetController(
+        tmp_path / "cache-ledger.sqlite3",
+        BudgetConfig(
+            limit_pln=Decimal("100"),
+            usd_to_pln=Decimal("5.50"),
+            price=TokenPrice(
+                Decimal("2"),
+                Decimal("10"),
+                Decimal("0.10"),
+                Decimal("2.50"),
+            ),
+        ),
+    )
+
+    setup.service = ExternalMethodologyService(
+        provider=setup.provider,
+        registry=setup.registry,
+        budget=setup.budget,
+        input_token_bound=20000,
+    )
+
+    setup.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=2000,
+        output_tokens=600,
+        input_tokens_details=SimpleNamespace(
+            cached_tokens=500,
+            cache_write_tokens=1000,
+        ),
+        output_tokens_details=SimpleNamespace(
+            reasoning_tokens=300,
+        ),
+    )
+
+    return setup
+
+
+def test_detailed_usage_reaches_ledger(cache_setup):
+    env = cache_setup
+
+    result = env.service.assess(env.context, env.request, env.config)
+
+    assert result.input_tokens == 2000
+    assert result.output_tokens == 600
+    assert result.cached_tokens == 500
+    assert result.cache_write_tokens == 1000
+    assert result.reasoning_tokens == 300
+    assert result.estimated_cost_pln == Decimal("0.052525")
+    assert env.budget.committed_pln == result.estimated_cost_pln
+
+    with env.budget._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT actual_input_tokens, actual_output_tokens,
+                   cached_tokens, cache_write_tokens,
+                   reasoning_tokens, status
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (2000, 600, 500, 1000, 300, "settled")
+
+
+def test_incomplete_response_preserves_detailed_usage(cache_setup):
+    env = cache_setup
+    env.client.responses.parse.return_value.status = "incomplete"
+
+    with pytest.raises(OpenAIProviderError):
+        env.service.assess(env.context, env.request, env.config)
+
+    assert env.budget.committed_pln == Decimal("0.052525")
+
+    with env.budget._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT cached_tokens, cache_write_tokens,
+                   reasoning_tokens, status
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (500, 1000, 300, "settled")
+
+
+def test_missing_details_use_conservative_cost(cache_setup):
+    env = cache_setup
+    env.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=1271,
+        output_tokens=614,
+    )
+
+    result = env.service.assess(env.context, env.request, env.config)
+
+    assert result.cached_tokens is None
+    assert result.cache_write_tokens is None
+    assert result.reasoning_tokens is None
+    assert result.estimated_cost_pln == Decimal("0.051247")
+
+
+def test_unpriced_cache_usage_blocks_future_dispatch(setup):
+    setup.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=1000,
+        output_tokens=500,
+        input_tokens_details=SimpleNamespace(
+            cached_tokens=100,
+            cache_write_tokens=500,
+        ),
+    )
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        setup.service.assess(setup.context, setup.request, setup.config)
+
+    assert setup.budget.committed_pln == Decimal("0.323840")
+
+    with setup.budget._connect() as connection:
+        status = connection.execute("SELECT status FROM budget_entries").fetchone()
+
+    assert status == ("uncertain",)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        setup.service.assess(setup.context, setup.request, setup.config)
+
+    setup.client.responses.parse.assert_called_once()
+
+
+def test_budget_overrun_remains_recorded(cache_setup):
+    env = cache_setup
+    env.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=2000,
+        output_tokens=50000,
+        input_tokens_details=SimpleNamespace(
+            cached_tokens=0,
+            cache_write_tokens=0,
+        ),
+    )
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        env.service.assess(env.context, env.request, env.config)
+
+    with env.budget._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT status, actual_pln, reserved_pln
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row[0] == "settled"
+    assert Decimal(row[1]) > Decimal(row[2])
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        env.service.assess(env.context, env.request, env.config)
+
+    env.client.responses.parse.assert_called_once()

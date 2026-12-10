@@ -15,7 +15,11 @@ from src.editorial_pipeline.privacy_models import (
     DataClassification,
     ProcessingRequest,
 )
-from src.editorial_pipeline.screening.budget_controller import BudgetController
+from src.editorial_pipeline.screening.budget_controller import (
+    BudgetController,
+    BudgetError,
+    BudgetReservation,
+)
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
 from src.editorial_pipeline.screening.llm_invocation import LLMInvocationDenied
 from src.editorial_pipeline.screening.llm_models import (
@@ -26,6 +30,7 @@ from src.editorial_pipeline.screening.llm_output_guard import LLMOutputGuard
 from src.editorial_pipeline.screening.llm_provider_openai import (
     OpenAIProvider,
     OpenAIProviderError,
+    TokenUsage,
 )
 from src.editorial_pipeline.screening.llm_request import build_methodology_request
 from src.editorial_pipeline.screening.provider_registry import (
@@ -43,6 +48,9 @@ class BudgetedAssessment:
     output_tokens: int
     estimated_cost_pln: Decimal
     execution: APIExecutionMetadata
+    cached_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
 
 class ExternalMethodologyService:
@@ -86,6 +94,30 @@ class ExternalMethodologyService:
                 ).hexdigest(),
             },
         }
+
+    def _settle_usage(
+        self,
+        reservation: BudgetReservation,
+        usage: TokenUsage,
+    ) -> Decimal:
+        try:
+            return self._budget.settle(
+                reservation,
+                input_tokens=usage.input_tokens,
+                output_tokens=usage.output_tokens,
+                cached_tokens=usage.cached_tokens,
+                cache_write_tokens=usage.cache_write_tokens,
+                reasoning_tokens=usage.reasoning_tokens,
+            )
+        except (ValueError, BudgetError):
+            try:
+                self._budget.mark_uncertain(reservation)
+            except BudgetError:
+                # The reservation may already be settled,
+                # including a recorded budget overrun.
+                pass
+
+            raise BudgetError("API cost reconciliation required") from None
 
     def assess(
         self,
@@ -133,11 +165,7 @@ class ExternalMethodologyService:
             if exc.usage is None:
                 self._budget.mark_uncertain(reservation)
             else:
-                self._budget.settle(
-                    reservation,
-                    input_tokens=exc.usage.input_tokens,
-                    output_tokens=exc.usage.output_tokens,
-                )
+                self._settle_usage(reservation, exc.usage)
             raise
         except Exception:
             self._budget.mark_uncertain(reservation)
@@ -146,11 +174,7 @@ class ExternalMethodologyService:
         if result.usage is None:
             self._budget.mark_uncertain(reservation)
             raise OpenAIProviderError("Provider usage unavailable")
-        cost = self._budget.settle(
-            reservation,
-            input_tokens=result.usage.input_tokens,
-            output_tokens=result.usage.output_tokens,
-        )
+        cost = self._settle_usage(reservation, result.usage)
         # Billing reconciliation precedes scientific output validation.
         try:
             LLMOutputGuard().validate(result.assessment, envelope)
@@ -163,4 +187,7 @@ class ExternalMethodologyService:
             output_tokens=result.usage.output_tokens,
             estimated_cost_pln=cost,
             execution=result.execution,
+            cached_tokens=result.usage.cached_tokens,
+            cache_write_tokens=result.usage.cache_write_tokens,
+            reasoning_tokens=result.usage.reasoning_tokens,
         )
