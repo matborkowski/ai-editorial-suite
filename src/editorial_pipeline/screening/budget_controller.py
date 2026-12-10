@@ -91,6 +91,7 @@ class BudgetController:
         self.config = config
         Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
         with self._connect() as connection:
+            connection.execute("BEGIN IMMEDIATE")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS budget_entries (
@@ -105,6 +106,28 @@ class BudgetController:
                 )
                 """
             )
+
+            self._migrate_schema(connection)
+
+    @staticmethod
+    def _migrate_schema(connection):
+        existing = {
+            row[1] for row in connection.execute("PRAGMA table_info(budget_entries)")
+        }
+
+        columns = (
+            "actual_input_tokens",
+            "actual_output_tokens",
+            "cached_tokens",
+            "cache_write_tokens",
+            "reasoning_tokens",
+        )
+
+        for column in columns:
+            if column not in existing:
+                connection.execute(
+                    f"ALTER TABLE budget_entries ADD COLUMN {column} INTEGER"
+                )
 
     @contextmanager
     def _connect(self):

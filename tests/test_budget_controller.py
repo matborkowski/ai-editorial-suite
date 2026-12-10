@@ -1,3 +1,4 @@
+import sqlite3
 from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
@@ -302,3 +303,108 @@ def test_legacy_config_rejects_unpriced_cache_usage(tmp_path, config):
             500,
             cached_tokens=100,
         )
+
+
+MIGRATION_COLUMNS = {
+    "actual_input_tokens",
+    "actual_output_tokens",
+    "cached_tokens",
+    "cache_write_tokens",
+    "reasoning_tokens",
+}
+
+
+def test_new_ledger_has_usage_columns(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+    BudgetController(path, config)
+
+    with sqlite3.connect(path) as connection:
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(budget_entries)")
+        }
+
+    assert MIGRATION_COLUMNS <= columns
+
+
+def test_legacy_ledger_migration(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+
+    with sqlite3.connect(path) as connection:
+        connection.execute(
+            """
+            CREATE TABLE budget_entries (
+                reservation_id TEXT PRIMARY KEY,
+                reserved_pln TEXT NOT NULL,
+                actual_pln TEXT,
+                status TEXT NOT NULL CHECK (
+                    status IN ('reserved', 'settled', 'uncertain')
+                ),
+                input_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO budget_entries
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (
+                "historical-m001",
+                "0.445280",
+                "0.047751",
+                "settled",
+                20000,
+                4096,
+            ),
+        )
+
+    controller = BudgetController(path, config)
+
+    with sqlite3.connect(path) as connection:
+        row = connection.execute(
+            """
+            SELECT reserved_pln, actual_pln, status,
+                   input_tokens, output_tokens,
+                   actual_input_tokens, actual_output_tokens,
+                   cached_tokens, cache_write_tokens,
+                   reasoning_tokens
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (
+        "0.445280",
+        "0.047751",
+        "settled",
+        20000,
+        4096,
+        None,
+        None,
+        None,
+        None,
+        None,
+    )
+
+    assert controller.committed_pln == Decimal("0.047751")
+
+
+def test_ledger_migration_is_idempotent(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+
+    first = BudgetController(path, config)
+    reservation = first.reserve(input_tokens=1000)
+
+    second = BudgetController(path, config)
+    third = BudgetController(path, config)
+
+    assert second.committed_pln == reservation.reserved_pln
+    assert third.committed_pln == reservation.reserved_pln
+
+    with sqlite3.connect(path) as connection:
+        columns = [
+            row[1] for row in connection.execute("PRAGMA table_info(budget_entries)")
+        ]
+
+    for column in MIGRATION_COLUMNS:
+        assert columns.count(column) == 1
