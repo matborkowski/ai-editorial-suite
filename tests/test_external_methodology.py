@@ -411,3 +411,26 @@ def test_double_write_failure_preserves_dispatch_block(setup, monkeypatch):
 
     assert row == ("reserved", 1)
     setup.client.responses.parse.assert_called_once()
+
+
+def test_explicit_cache_policy(setup):
+    setup.service.assess(setup.context, setup.request, setup.config)
+
+    options = setup.client.responses.parse.call_args.kwargs
+
+    assert options["prompt_cache_options"] == {
+        "mode": "implicit",
+        "ttl": "30m",
+    }
+
+    assert options["store"] is False
+    assert options["service_tier"] == "default"
+
+
+def test_experiment_settings_include_cache_policy(setup):
+    settings = setup.service.experiment_settings()
+
+    assert settings["provider"]["prompt_cache_options"] == {
+        "mode": "implicit",
+        "ttl": "30m",
+    }

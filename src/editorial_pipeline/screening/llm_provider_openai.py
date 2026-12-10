@@ -132,6 +132,10 @@ class OpenAIProvider(LLMProvider):
             "reasoning_effort": self._reasoning_effort,
             "max_output_tokens": self._max_output_tokens,
             "service_tier": "default",
+            "prompt_cache_options": {
+                "mode": "implicit",
+                "ttl": "30m",
+            },
             "store": False,
         }
 
@@ -158,6 +162,10 @@ class OpenAIProvider(LLMProvider):
             "max_output_tokens": self._max_output_tokens,
             "store": False,
             "service_tier": "default",
+            "prompt_cache_options": {
+                "mode": "implicit",
+                "ttl": "30m",
+            },
         }
         if self._reasoning_effort is not None:
             call_options["reasoning"] = {"effort": self._reasoning_effort}
