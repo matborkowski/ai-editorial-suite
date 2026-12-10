@@ -321,7 +321,7 @@ def test_new_ledger_has_usage_columns(tmp_path, config):
     path = tmp_path / "budget.sqlite3"
     BudgetController(path, config)
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         columns = {
             row[1] for row in connection.execute("PRAGMA table_info(budget_entries)")
         }
@@ -332,7 +332,7 @@ def test_new_ledger_has_usage_columns(tmp_path, config):
 def test_legacy_ledger_migration(tmp_path, config):
     path = tmp_path / "budget.sqlite3"
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         connection.execute(
             """
             CREATE TABLE budget_entries (
@@ -364,7 +364,7 @@ def test_legacy_ledger_migration(tmp_path, config):
 
     controller = BudgetController(path, config)
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         row = connection.execute(
             """
             SELECT reserved_pln, actual_pln, status,
@@ -404,7 +404,7 @@ def test_ledger_migration_is_idempotent(tmp_path, config):
     assert second.committed_pln == reservation.reserved_pln
     assert third.committed_pln == reservation.reserved_pln
 
-    with sqlite3.connect(path) as connection:
+    with closing(sqlite3.connect(path)) as connection, connection:
         columns = [
             row[1] for row in connection.execute("PRAGMA table_info(budget_entries)")
         ]

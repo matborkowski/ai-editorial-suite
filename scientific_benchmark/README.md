@@ -1,4 +1,4 @@
-# AES scientific methodology benchmark — draft v0.5 (offline preflight)
+# AES scientific methodology benchmark — draft v0.6 (synthetic smoke completed)
 
 60 original synthetic English-language excerpts, not real manuscripts.
 
@@ -8,9 +8,9 @@
 
 Each case contains one local source block. IDs are local to a case. Input fields are a benchmark fixture format, not a confirmed AES request schema. No-issue is a benchmark label, not a provider finding type. The reference label concerns the target methodological issue, not completeness of an entire manuscript. Source-block IDs for missing information designate the relevant assessed area, not evidence that an unreported procedure was omitted.
 
-Before scoring: independently review all reference labels, adjudicate ambiguous cases and additional valid findings, verify the adapted fixtures and freeze/version the holdout. Do not tune prompts on the holdout. Single-block excerpts do not test long-document coverage, cross-block references, or full manuscript assessment. All human_verified flags are false. No API calls have been made.
+Before scoring: independently review all reference labels, adjudicate ambiguous cases and additional valid findings, verify the adapted fixtures and freeze/version the holdout. Do not tune prompts on the holdout. Single-block excerpts do not test long-document coverage, cross-block references, or full manuscript assessment. All human_verified flags are false. One authorized M001 smoke call has been completed; the full benchmark has not been executed.
 
-AI-assisted scientific review: all 60 excerpts inspected; nine flagged and revised (M007, M012, M028, M031, M037, M038, M039, M040, M057). No labels or splits changed. Independent human review remains pending. Score target-issue detection separately from classification and additional valid findings; missing-information claims apply only to supplied material. Invalid provider outputs must be counted separately and not silently excluded. No API calls. Do not treat the current holdout as independently blinded to its designers.
+AI-assisted scientific review: all 60 excerpts inspected; nine flagged and revised (M007, M012, M028, M031, M037, M038, M039, M040, M057). No labels or splits changed. Independent human review remains pending. Score target-issue detection separately from classification and additional valid findings; missing-information claims apply only to supplied material. Invalid provider outputs must be counted separately and not silently excluded. No API calls were used for this fixture-review stage. Do not treat the current holdout as independently blinded to its designers.
 
 ## Offline evaluator — v0.3
 
@@ -27,9 +27,9 @@ python -m unittest -v
 python evaluation.py --split test --records test_records_template.json --repeats 3 --output report.json
 ```
 
-The template produces an unexecuted-run report, not a scientific result. Metrics with zero denominators are null. Target metrics exclude valid additional findings; strict target metrics penalize wrong classes as FP and FN. End-to-end recall treats unusable positive runs as missed; clean-negative rate counts unusable negative runs as not successful. Conditional metrics are reported separately. Repeat agreement measures target outcome agreement on fully completed cases, not textual agreement or correctness. Repetitions are correlated observations, not independent samples. No confidence intervals, automatic pass/fail decision, semantic source validation or independently validated model performance. Cost tracking and the structured checkpoint adapter are implemented offline. Reference labels remain unverified. Keep the benchmark outside production prompts. No live API costs have been incurred.
+The template produces an unexecuted-run report, not a scientific result. Metrics with zero denominators are null. Target metrics exclude valid additional findings; strict target metrics penalize wrong classes as FP and FN. End-to-end recall treats unusable positive runs as missed; clean-negative rate counts unusable negative runs as not successful. Conditional metrics are reported separately. Repeat agreement measures target outcome agreement on fully completed cases, not textual agreement or correctness. Repetitions are correlated observations, not independent samples. No confidence intervals, automatic pass/fail decision, semantic source validation or independently validated model performance. Cache-aware cost tracking and the structured checkpoint adapter are implemented and locally tested. Reference labels remain unverified. Keep the benchmark outside production prompts. The standalone M001 smoke incurred an original estimated cost of PLN 0.047751. Detailed historical cache usage is unavailable.
 
-## AES integration draft v0.4
+## AES integration draft v0.6
 
 The benchmark and tests are included in the repository. Case and reference JSON files are unchanged from v0.3. The evaluator was reformatted without changing its scoring logic.
 
@@ -42,7 +42,7 @@ python -m pytest -q tests/test_scientific_evaluation.py tests/test_scientific_be
 python -m ruff check .
 ```
 
-The CLI is dry-run only. The Python `run()` function requires an explicitly supplied ExternalMethodologyService, authorized synthetic API request, journal configuration, split, checkpoint path and positive call limit. The service alone owns reservations and billing. Use one persistent ledger and a private checkpoint directory outside the repository. Checkpoints include structured responses for human adjudication, not raw SDK responses. Unknown or unsuccessful runs stop execution and prevent automatic resumption; do not delete the checkpoint or ledger to bypass reconciliation. Checkpoint v2 also fingerprints requested generation settings, budget parameters and ledger path; incompatible checkpoints cannot resume. Provider-reported model changes stop execution after detection. Reported model IDs are not independently verified snapshots. The separate one-shot smoke entry point is limited to M001 and defaults to dry-run. No full benchmark live CLI is supplied. Successful records require human adjudication. Independent validation and preflight safety review remain mandatory.
+The CLI is dry-run only. The Python `run()` function requires an explicitly supplied ExternalMethodologyService, authorized synthetic API request, journal configuration, split, checkpoint path and positive call limit. The service alone owns reservations and billing. Use one persistent ledger and a private checkpoint directory outside the repository. Checkpoints include structured responses for human adjudication, not raw SDK responses. Unknown or unsuccessful runs stop execution and prevent automatic resumption; do not delete the checkpoint or ledger to bypass reconciliation. Checkpoint v3 fingerprints requested generation settings, cache policy, cache pricing, budget parameters and ledger path; incompatible checkpoints cannot resume. Provider-reported model changes stop execution after detection. Reported model IDs are not independently verified snapshots. The separate one-shot smoke entry point is limited to M001 and defaults to dry-run. No full benchmark live CLI is supplied. Completed records include input, output, cached input, cache-write and reasoning token counts, with unavailable details recorded as null. Costs are local estimates rather than provider invoice amounts. Successful records require human adjudication. Independent validation and preflight safety review remain mandatory.
 
 
 ## Offline adjudication workflow

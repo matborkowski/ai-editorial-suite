@@ -10,7 +10,7 @@ Experimental Python toolkit for human-in-the-loop pre-desk review of scientific 
 - Independent verification of legacy deterministic text evidence and non-quoting source-location references.
 - Structured findings; scope, methodology and statistics are not assessed by the deterministic engine.
 
-An opt-in offline methodology simulation is integrated with the screening pipeline. It uses a versioned request, bounded structured response, a synthetic-only authorization boundary, source validation, an overlap guard and assessment provenance. The fake provider returns predefined responses, not scientific reasoning. An experimental OpenAI Responses API adapter and budgeted synthetic-only service are implemented and tested with mocks. No live API call has been performed; default CLI and UI remain offline. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
+An opt-in offline methodology simulation is integrated with the screening pipeline. It uses a versioned request, bounded structured response, a synthetic-only authorization boundary, source validation, an overlap guard and assessment provenance. The fake provider returns predefined responses, not scientific reasoning. An experimental OpenAI Responses API adapter and budgeted synthetic-only service are implemented and tested with mocks. One authorized synthetic API smoke test (M001) was completed on 2026-12-10; default CLI and UI remain offline. All legacy pipeline steps are disabled. Reviewer matching is deferred. No automated publication decisions.
 
 ## Installation and tests
 
@@ -94,7 +94,7 @@ dependency audit jobs.
 ## Experimental external methodology (synthetic only)
 
 The external service rechecks policy, exact provider/model approval and a shared
-SQLite budget before dispatch. The first live test is restricted to fixed
+SQLite budget before dispatch. The completed first live test was restricted to fixed
 synthetic case M001; the separate smoke entry point defaults to dry-run.
 
 ```powershell
@@ -110,6 +110,8 @@ review, CI, account/model access and pricing have been confirmed. See
 [scientific benchmark](scientific_benchmark/README.md).
 The benchmark has 60 synthetic excerpts and requires human adjudication;
 no scientific accuracy results are claimed.
+
+CR-02 local verification at `a04f68b` (2026-12-10): 1036 regression tests, four UI tests and Ruff passed. Final CI and coverage verification remain pending.
 
 Local preflight baseline at `b131a98` (2026-12-08): 934 tests passed,
 95.76% combined coverage; subsequent formatting and ignore-rule changes

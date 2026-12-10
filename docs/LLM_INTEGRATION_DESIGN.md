@@ -1,8 +1,8 @@
 # AI Editorial Suite — LLM Integration Design
 
-**Version:** 0.3.0
-**Status:** Offline simulation and experimental external adapter implemented; live validation pending
-**Date:** 2026-12-08
+**Version:** 0.4.0
+**Status:** Experimental synthetic API smoke completed; CR-02 budget controls implemented and locally tested
+**Date:** 2026-12-10
 **Target branch:** `feature/openai-integration`
 **Verified pre-review baseline:** `df40c32`
 
@@ -27,7 +27,7 @@ The current branch provides:
 
 The integrated methodology module includes `AssessmentContext`, `build_methodology_context`, strict `LLMAssessmentResponse` and `LLMSourceReference`, context-bound validation, conversion to `CategoryAssessment`, and `LLMProvider` / `FakeLLMProvider`. These are invoked by `ScreeningPipeline` when explicitly configured with the built-in fake provider or the separate ExternalMethodologyService. The fake returns a caller-supplied response, not scientific reasoning. Deterministic reports now include rules version and a journal-profile digest; the CLI uses an aggregate summary.
 
-The default pipeline performs no external AI calls; the optional external service has been tested offline only. The demo journal profile disables both local and external AI.
+The default pipeline performs no external AI calls; the optional external service has completed one authorized synthetic smoke test. The demo journal profile disables both local and external AI.
 
 The privacy policy is enforced before ingestion. The offline invocation boundary re-evaluates policy and permits only declared synthetic DEMO requests and the exact built-in FakeLLMProvider type. It does not authorize actual external transfers; the separate external service implements policy revalidation, exact registry matching and budget reservation for explicitly authorized synthetic API requests.
 
@@ -189,6 +189,14 @@ For each assessment, record at least:
 
 The simulated provenance also includes supplied and provider-reported assessed block counts. Aggregate simulated summaries expose those counts without source text. External provenance additionally records token usage, estimated cost, requested and provider-reported model identifiers, response ID, reasoning, output cap, requested/reported service tier, store setting and local UTC completion timestamp. Missing provider identifiers remain null. Private smoke and benchmark records retain this metadata; the aggregate summary excludes response IDs. Do not store API credentials, full provider request payloads or raw manuscript content in provenance metadata.
 
+### 9.1. API cost accounting (CR-02)
+
+The adapter captures input, output, cached input, cache-write and reasoning token counts. Missing details remain null. Reasoning tokens are included in output usage and are not charged twice.
+
+The budget controller reserves conservatively, records actual usage separately and persists dispatch intent before external transfer. Only one active dispatch is permitted per shared ledger. Unresolved dispatches, uncertain costs and overruns block further reservations.
+
+Historical records are preserved during additive SQLite migration. Benchmark checkpoint version 3 binds pricing and cache policy to the experiment identity.
+
 ## 10. Error handling
 
 - Authorization failure: no provider call.
@@ -229,7 +237,9 @@ Offline tests verify these technical contracts with a predefined provider. The g
 5. Implemented: technical benchmark and isolated built-in Streamlit simulation.
 6. Implemented offline: trusted-configuration registry, synthetic-only external service, budget gate, OpenAI adapter and one-shot smoke entry point.
 7. Implemented offline: versioned scientific checkpoint identity and human-adjudication bridge.
-8. Pending: final CI, explicit live smoke approval, account/model/schema/billing validation, independent scientific evaluation and production controls.
+8. Completed: one explicitly authorized synthetic smoke test demonstrating model access and structured output.
+9. Implemented and locally tested: CR-02 cost accounting, persistent dispatch protection and cache-aware reporting.
+10. Pending: final CI, live billing reconciliation, independent scientific evaluation and production controls.
 
 ## 13. Explicit limitations
 

@@ -10,6 +10,9 @@ the official OpenAI Python SDK and the Responses API.
 - Sends the fixed system instructions separately from serialized source blocks.
 - Sets `store=False` (not a zero-retention guarantee).
 - Requests Standard processing with `service_tier="default"`.
+- Requests implicit prompt caching with minimum TTL `30m`.
+- Captures cached input, cache-write and reasoning token counts.
+- Preserves missing usage details as null, not zero.
 - Captures allowlisted execution metadata separately from model output.
 - Disables SDK automatic retries (`max_retries=0`) for the default client.
 - Uses a bounded output-token setting and a finite request timeout.
@@ -41,7 +44,8 @@ before dispatch:
    and model pair.
 3. Enforces data-classification restrictions.
 4. Reserves the maximum estimated cost against a shared budget ledger.
-5. Dispatches only after all checks pass.
+5. Persists dispatch intent and rechecks the shared budget ledger.
+6. Dispatches only after all checks pass.
 
 No UI or user-controlled configuration may instantiate an approved registry
 or bypass that service.
@@ -57,6 +61,10 @@ Refusals, incomplete outputs, API failures and invalid structured responses
 must result in a sanitized failure. Do not retry automatically until request
 idempotency and billing behavior are explicitly designed.
 
+Known token usage is settled before scientific output validation,
+including usage associated with incomplete or rejected responses.
+Unknown billing retains the full reservation and blocks further calls.
+
 ## Synthetic smoke entry point
 
 The separate `scientific_benchmark.api_smoke` CLI defaults to dry-run. Its
@@ -64,12 +72,14 @@ live path requires explicit local approval and credentials, rejects CI,
 uses fixed M001 data, disables retries and writes a durable attempt marker
 before dispatch. Keep its private ledger and result outside Git. Do not
 remove the marker to retry a failed or uncertain call. See
-[preflight configuration](API_PREFLIGHT_CONFIGURATION.md). Live execution
-remains unapproved pending final review.
+[preflight configuration](API_PREFLIGHT_CONFIGURATION.md). One authorized synthetic M001 call was completed on 2026-12-10.
+Additional live execution remains unapproved.
 
 ## Limitations
 
-Mock-based tests validate adapter behavior and request construction, not live
-API compatibility, model quality, schema acceptance, billing or data handling.
-The exact model ID and Structured Outputs compatibility must be verified with
-a deliberately small synthetic request after all offline tests pass.
+M001 demonstrated model access and structured response acceptance.
+Mock-based CR-02 tests verify detailed usage handling and explicit cache options.
+The revised cache configuration and billing estimates remain unverified live.
+A minimum cache TTL of 30 minutes is not a maximum retention period.
+Neither store=False nor synthetic smoke success establishes confidentiality,
+scientific accuracy or production readiness.

@@ -1,8 +1,8 @@
 # AI Editorial Suite — Privacy and Security Policy
 
-**Version:** 0.3.0
-**Date:** 2026-12-08
-**Status:** Implemented deterministic, simulation and experimental synthetic-only API controls; live validation pending; confidential deployment not approved.
+**Version:** 0.4.0
+**Date:** 2026-12-10
+**Status:** Implemented deterministic, simulation and experimental synthetic-only API controls; one synthetic smoke completed; confidential deployment not approved.
 
 ## 1. Purpose and scope
 
@@ -51,7 +51,7 @@ The API and local policy decisions alone do not create an AI connection. Program
 - The optional methodology invocation boundary re-evaluates policy and allows only declared synthetic DEMO material and the exact built-in fake provider, regardless of permissive API or local flags.
 - Versioned bounded request and response schemas, assessed-block checks, application-assigned provenance and sanitized partial failure codes are implemented. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters, but cannot prevent all source reproduction or leakage.
 
-The separate external methodology service also enforces exact provider/model approval, explicit synthetic API authorization and persistent budget reservation before transfer. The fixed M001 smoke entry point requires explicit local approval, rejects CI execution, disables automatic retries and saves a durable attempt marker. It defaults to dry-run. No live call has been made.
+The separate external methodology service also enforces exact provider/model approval, explicit synthetic API authorization and persistent budget reservation before transfer. The fixed M001 smoke entry point requires explicit local approval, rejects CI execution, disables automatic retries and saves a durable attempt marker. It defaults to dry-run. One authorized fixed synthetic M001 call was completed on 2026-12-10. No real manuscript was transferred. Additional live calls remain unauthorized.
 
 These are application-level controls; they do not sandbox Python, authenticate users, prevent direct calls to low-level utilities or establish complete resource isolation. Frozen models and validated declarations do not establish trusted authorization.
 
@@ -112,7 +112,7 @@ Use synthetic fixtures in GitHub, CI, issue trackers, chat tools and development
 - Controlled report display/export, secure persistence, retention and deletion, audit records and incident response.
 - Independent security and privacy assessment, scientific benchmarking, human oversight and documented institutional approval.
 
-The experimental adapter and transfer-boundary checks are implemented and mock-tested. Actual model execution, provider retention behavior and live network behavior remain unverified. The invocation gate is not proof of source classification or organizational approval. The API request sets store=False; this is not a guarantee of zero retention or confidentiality. No real manuscripts may be transferred.
+The experimental adapter and transfer-boundary checks are implemented and mock-tested. One synthetic model execution has been completed. Provider retention behavior remains unverified. The invocation gate is not proof of source classification or organizational approval. The API request sets store=False; this is not a guarantee of zero retention or confidentiality. CR-02 configures implicit prompt caching with a minimum TTL of 30 minutes. The backend may retain cache entries longer. Explicit cache options have been tested locally, not against a live response. No real manuscripts may be transferred.
 
 ## 9. Threats and residual risks
 

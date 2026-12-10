@@ -14,7 +14,14 @@ configuration.
 - Reserves estimated maximum input/output token cost before dispatch.
 - Uses decimal arithmetic and configurable USD-per-million-token rates and
   USD/PLN conversion.
-- Reconciles reservations against provider-reported input/output token usage.
+- Reconciles reservations against provider-reported input, output,
+  cached input and cache-write token usage.
+- Uses conservative pricing when detailed cache usage is unavailable.
+- Records reasoning tokens without charging them twice.
+- Persists dispatch intent before external transfer.
+- Permits only one active dispatch per shared ledger.
+- Validates financial ledger values before dispatch.
+- Rechecks the configured budget limit before dispatch.
 - Keeps the full reservation charged when billing is uncertain.
 - Rejects new reservations that would exceed the configured budget.
 - Does not perform network requests and does not contain API credentials.
@@ -25,14 +32,17 @@ The caller must:
 1. Estimate or conservatively bound input tokens before dispatch.
 2. Reserve the configured maximum output tokens.
 3. Obtain a reservation before invoking the provider.
-4. Settle using provider-reported usage after a completed response.
-5. Mark the reservation uncertain if request billing cannot be determined.
-6. Never release a reservation merely because the client timed out; the server
+4. Persist dispatch intent using begin_dispatch() before network access.
+5. Settle known provider-reported usage, including failed responses.
+6. Mark the reservation uncertain if request billing cannot be determined.
+7. Never release a reservation merely because the client timed out; the server
    may have processed and billed the request.
 
 The controller is wired into ExternalMethodologyService, not the low-level
 OpenAIProvider. The external service reserves before dispatch and settles
-known usage before scientific output validation. The adapter alone is not
+known usage before scientific output validation. If settlement and
+uncertainty recording both fail, the persisted dispatch marker
+continues to block subsequent calls, including after restart. The adapter alone is not
 a safe entry point.
 
 ## Pricing and limits
@@ -47,6 +57,10 @@ Provider-side project limits should also be configured. Taxes, currency
 conversion fees and pricing dimensions not represented by input/output tokens
 must be considered separately.
 
+The reviewed smoke configuration enforces static minimum rates.
+The generic controller remains deployment-configurable. The minimum
+rates do not independently guarantee current provider pricing.
+
 ## Storage
 
 Use a persistent local SQLite database with appropriate filesystem
@@ -55,11 +69,18 @@ to the same database. Do not place the ledger in a temporary directory or
 commit it to Git. A lost ledger can invalidate the application's spending
 controls.
 
+SQLite migrations are additive, transactional and idempotent.
+Reserved and actual token counts are stored separately. Historical
+usage details remain NULL rather than being reconstructed. Legacy
+pending reservations are conservatively treated as potentially dispatched.
+
 ## Known limitations
 
-- The module currently models input and output token pricing only.
-- It does not yet account for cached input, tool calls, image/audio tokens or
-  other provider-specific billable dimensions.
+- The module models standard input, cached input, cache-write and output pricing.
+- Tool calls, image/audio tokens and other billing dimensions remain unsupported.
+- Ledger validation does not provide cryptographic tamper protection.
+- Physical disk failure and power-loss durability have not been independently tested.
+- Cache-aware estimates have not been reconciled with a new live API response.
 - An actual charge may exceed a reservation if the token estimate or price
   configuration is wrong; the actual amount is recorded and subsequent calls
   are blocked until reconciliation, even below the total limit. Uncertain
