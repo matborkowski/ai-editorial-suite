@@ -129,6 +129,18 @@ class BudgetController:
                     f"ALTER TABLE budget_entries ADD COLUMN {column} INTEGER"
                 )
 
+        if "dispatch_started" not in existing:
+            connection.execute(
+                "ALTER TABLE budget_entries ADD COLUMN "
+                "dispatch_started INTEGER NOT NULL DEFAULT 0 "
+                "CHECK (dispatch_started IN (0, 1))"
+            )
+            # Legacy pending reservations may have reached the API.
+            connection.execute(
+                "UPDATE budget_entries SET dispatch_started = 1 "
+                "WHERE status = 'reserved'"
+            )
+
     @contextmanager
     def _connect(self):
         """Close the connection after transaction commit or rollback."""
@@ -219,12 +231,14 @@ class BudgetController:
             with self._connect() as connection:
                 connection.execute("BEGIN IMMEDIATE")
                 rows = connection.execute(
-                    "SELECT reserved_pln, actual_pln, status FROM budget_entries"
+                    "SELECT reserved_pln, actual_pln, status, "
+                    "dispatch_started FROM budget_entries"
                 ).fetchall()
                 if any(
                     status == "uncertain"
+                    or (status == "reserved" and started == 1)
                     or (status == "settled" and Decimal(actual) > Decimal(reserved))
-                    for reserved, actual, status in rows
+                    for reserved, actual, status, started in rows
                 ):
                     raise BudgetError("Budget ledger requires reconciliation")
                 committed = self._committed_total(connection)
@@ -244,6 +258,44 @@ class BudgetController:
             raise BudgetError("Budget reservation could not be recorded") from None
 
         return BudgetReservation(reservation_id, amount)
+
+    def begin_dispatch(self, reservation: BudgetReservation) -> None:
+        """Persist dispatch intent before any external request."""
+        try:
+            with self._connect() as connection:
+                connection.execute("BEGIN IMMEDIATE")
+
+                rows = connection.execute(
+                    "SELECT reserved_pln, actual_pln, status, "
+                    "dispatch_started FROM budget_entries"
+                ).fetchall()
+
+                if any(
+                    status == "uncertain"
+                    or (status == "reserved" and started == 1)
+                    or (status == "settled" and Decimal(actual) > Decimal(reserved))
+                    for reserved, actual, status, started in rows
+                ):
+                    raise BudgetError("Budget ledger requires reconciliation")
+
+                cursor = connection.execute(
+                    """
+                    UPDATE budget_entries
+                    SET dispatch_started = 1
+                    WHERE reservation_id = ?
+                      AND status = 'reserved'
+                      AND dispatch_started = 0
+                    """,
+                    (reservation.reservation_id,),
+                )
+
+                if cursor.rowcount != 1:
+                    raise BudgetError("Budget reservation is not active")
+
+                connection.commit()
+
+        except (sqlite3.Error, InvalidOperation):
+            raise BudgetError("API dispatch intent could not be recorded") from None
 
     def settle(
         self,

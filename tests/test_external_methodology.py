@@ -372,3 +372,42 @@ def test_budget_overrun_remains_recorded(cache_setup):
         env.service.assess(env.context, env.request, env.config)
 
     env.client.responses.parse.assert_called_once()
+
+
+def test_dispatch_write_failure_prevents_api_call(setup, monkeypatch):
+    def fail(*args, **kwargs):
+        raise BudgetError("Simulated write failure")
+
+    monkeypatch.setattr(setup.budget, "begin_dispatch", fail)
+
+    with pytest.raises(BudgetError):
+        setup.service.assess(setup.context, setup.request, setup.config)
+
+    setup.client.responses.parse.assert_not_called()
+
+
+def test_double_write_failure_preserves_dispatch_block(setup, monkeypatch):
+    def fail(*args, **kwargs):
+        raise BudgetError("Simulated write failure")
+
+    monkeypatch.setattr(setup.budget, "settle", fail)
+    monkeypatch.setattr(setup.budget, "mark_uncertain", fail)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        setup.service.assess(setup.context, setup.request, setup.config)
+
+    restarted = BudgetController(
+        setup.budget.database_path,
+        setup.budget.config,
+    )
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        restarted.reserve(input_tokens=10000)
+
+    with setup.budget._connect() as connection:
+        row = connection.execute(
+            "SELECT status, dispatch_started FROM budget_entries"
+        ).fetchone()
+
+    assert row == ("reserved", 1)
+    setup.client.responses.parse.assert_called_once()

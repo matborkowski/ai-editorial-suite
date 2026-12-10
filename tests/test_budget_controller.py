@@ -553,3 +553,70 @@ def test_legacy_settlement_records_actual_tokens(tmp_path, config):
         ).fetchone()
 
     assert row == (1000, 500, None, None, None)
+
+
+def test_dispatch_blocks_new_reservations(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+    reservation = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(reservation)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        controller.reserve(input_tokens=10000)
+
+
+def test_dispatch_block_survives_restart(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+    controller = BudgetController(path, config)
+    reservation = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(reservation)
+
+    restarted = BudgetController(path, config)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        restarted.reserve(input_tokens=10000)
+
+    assert restarted.committed_pln == reservation.reserved_pln
+
+
+def test_settlement_releases_dispatch_block(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+    reservation = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(reservation)
+
+    controller.settle(
+        reservation,
+        input_tokens=1000,
+        output_tokens=500,
+    )
+
+    second = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(second)
+
+
+def test_duplicate_dispatch_is_blocked(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+    reservation = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(reservation)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        controller.begin_dispatch(reservation)
+
+
+def test_concurrent_dispatch_is_serialized(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+    controller = BudgetController(path, config)
+
+    reservations = [controller.reserve(input_tokens=10000) for _ in range(8)]
+
+    def attempt(reservation):
+        worker = BudgetController(path, config)
+        try:
+            worker.begin_dispatch(reservation)
+            return True
+        except BudgetError:
+            return False
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(attempt, reservations))
+
+    assert sum(results) == 1

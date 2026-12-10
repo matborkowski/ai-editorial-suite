@@ -169,6 +169,8 @@ class ExternalMethodologyService:
             input_tokens=self._input_token_bound,
             output_tokens=self._provider.max_output_tokens,
         )
+        self._budget.begin_dispatch(reservation)
+
         try:
             result = OpenAIProvider.assess_with_usage(self._provider, envelope)
         except OpenAIProviderError as exc:
