@@ -200,6 +200,18 @@ class BudgetController:
 
         return _money(usd * self.config.usd_to_pln)
 
+    @staticmethod
+    def _validate_money(value) -> Decimal:
+        try:
+            amount = Decimal(value)
+        except (InvalidOperation, TypeError, ValueError):
+            raise BudgetError("Invalid budget ledger amount") from None
+
+        if not amount.is_finite() or amount < 0:
+            raise BudgetError("Invalid budget ledger amount")
+
+        return amount
+
     def _committed_total(self, connection) -> Decimal:
         rows = connection.execute(
             """
@@ -207,13 +219,21 @@ class BudgetController:
             FROM budget_entries
             """
         ).fetchall()
+
         total = Decimal("0")
+
         for reserved, actual, status in rows:
+            reserved_amount = self._validate_money(reserved)
+
             if status == "settled":
-                total += Decimal(actual)
+                total += self._validate_money(actual)
+            elif status in {"reserved", "uncertain"}:
+                if actual is not None:
+                    raise BudgetError("Invalid budget ledger state")
+                total += reserved_amount
             else:
-                # Unknown or in-flight calls retain their full reservation.
-                total += Decimal(reserved)
+                raise BudgetError("Invalid budget ledger state")
+
         return total
 
     def reserve(
@@ -237,7 +257,11 @@ class BudgetController:
                 if any(
                     status == "uncertain"
                     or (status == "reserved" and started == 1)
-                    or (status == "settled" and Decimal(actual) > Decimal(reserved))
+                    or (
+                        status == "settled"
+                        and self._validate_money(actual)
+                        > self._validate_money(reserved)
+                    )
                     for reserved, actual, status, started in rows
                 ):
                     raise BudgetError("Budget ledger requires reconciliation")
@@ -273,10 +297,17 @@ class BudgetController:
                 if any(
                     status == "uncertain"
                     or (status == "reserved" and started == 1)
-                    or (status == "settled" and Decimal(actual) > Decimal(reserved))
+                    or (
+                        status == "settled"
+                        and self._validate_money(actual)
+                        > self._validate_money(reserved)
+                    )
                     for reserved, actual, status, started in rows
                 ):
                     raise BudgetError("Budget ledger requires reconciliation")
+
+                if self._committed_total(connection) > self.config.limit_pln:
+                    raise BudgetError("Project API budget limit would be exceeded")
 
                 cursor = connection.execute(
                     """

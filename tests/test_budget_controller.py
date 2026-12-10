@@ -787,3 +787,75 @@ os._exit(17)
         restarted.reserve(input_tokens=10000)
 
     assert restarted.committed_pln == Decimal("0.243840")
+
+
+@pytest.mark.parametrize(
+    "value",
+    ["-1", "NaN", "Infinity", "-Infinity", "invalid"],
+)
+def test_invalid_ledger_amount_blocks_reservation(tmp_path, config, value):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+    reservation = controller.reserve(input_tokens=10000)
+
+    with controller._connect() as connection:
+        connection.execute(
+            "UPDATE budget_entries SET reserved_pln = ?",
+            (value,),
+        )
+
+    with pytest.raises(BudgetError, match="Invalid"):
+        _ = controller.committed_pln
+
+    with pytest.raises(BudgetError, match="Invalid"):
+        controller.reserve(input_tokens=10000)
+
+    with pytest.raises(BudgetError, match="Invalid"):
+        controller.begin_dispatch(reservation)
+
+
+@pytest.mark.parametrize(
+    "value",
+    [None, "-1", "NaN", "Infinity", "invalid"],
+)
+def test_invalid_settled_cost_blocks_dispatch(tmp_path, config, value):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+
+    first = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(first)
+    controller.settle(first, input_tokens=1000, output_tokens=500)
+
+    second = controller.reserve(input_tokens=10000)
+
+    with controller._connect() as connection:
+        connection.execute(
+            """
+            UPDATE budget_entries SET actual_pln = ?
+            WHERE reservation_id = ?
+            """,
+            (value, first.reservation_id),
+        )
+
+    with pytest.raises(BudgetError, match="Invalid"):
+        controller.begin_dispatch(second)
+
+
+def test_dispatch_rechecks_current_budget_limit(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+
+    reservation = controller.reserve(input_tokens=10000)
+
+    controller.config = BudgetConfig(
+        limit_pln=Decimal("0.001"),
+        usd_to_pln=config.usd_to_pln,
+        price=config.price,
+    )
+
+    with pytest.raises(BudgetError, match="limit"):
+        controller.begin_dispatch(reservation)
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            "SELECT dispatch_started FROM budget_entries"
+        ).fetchone()
+
+    assert row == (0,)
