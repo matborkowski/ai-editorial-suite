@@ -217,3 +217,70 @@ def test_settings_changed_during_run_prevents_next_dispatch(env):
     state = run(env.service, **dict(env.options, max_calls=3))
     assert state["records"][-1]["status"] == "unresolved"
     assert env.client.responses.parse.call_count == 1
+
+
+def test_checkpoint_records_detailed_usage(env):
+    env.budget.config = replace(
+        env.budget.config,
+        price=TokenPrice(
+            Decimal("2"),
+            Decimal("10"),
+            Decimal("0.10"),
+            Decimal("2.50"),
+        ),
+    )
+
+    env.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=2000,
+        output_tokens=600,
+        input_tokens_details=SimpleNamespace(
+            cached_tokens=500,
+            cache_write_tokens=1000,
+        ),
+        output_tokens_details=SimpleNamespace(
+            reasoning_tokens=300,
+        ),
+    )
+
+    state = run(env.service, **env.options)
+    record = state["records"][0]
+
+    assert state["identity"]["checkpoint_version"] == 3
+    assert record["cached_tokens"] == 500
+    assert record["cache_write_tokens"] == 1000
+    assert record["reasoning_tokens"] == 300
+    assert record["estimated_cost_pln"] == "0.038200"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("cached_input_usd_per_million", Decimal("0.20")),
+        ("cache_write_usd_per_million", Decimal("5.00")),
+    ],
+)
+def test_cache_price_change_blocks_resume(env, field, value):
+    env.budget.config = replace(
+        env.budget.config,
+        price=TokenPrice(
+            Decimal("2"),
+            Decimal("10"),
+            Decimal("0.10"),
+            Decimal("2.50"),
+        ),
+    )
+
+    run(env.service, **env.options)
+
+    env.budget.config = replace(
+        env.budget.config,
+        price=replace(
+            env.budget.config.price,
+            **{field: value},
+        ),
+    )
+
+    with pytest.raises(ValueError, match="identity"):
+        run(env.service, **env.options)
+
+    assert env.client.responses.parse.call_count == 1

@@ -88,6 +88,16 @@ class ExternalMethodologyService:
                 "usd_to_pln": str(config.usd_to_pln),
                 "input_usd_per_million": str(config.price.input_usd_per_million),
                 "output_usd_per_million": str(config.price.output_usd_per_million),
+                "cached_input_usd_per_million": (
+                    str(config.price.cached_input_usd_per_million)
+                    if config.price.cached_input_usd_per_million is not None
+                    else None
+                ),
+                "cache_write_usd_per_million": (
+                    str(config.price.cache_write_usd_per_million)
+                    if config.price.cache_write_usd_per_million is not None
+                    else None
+                ),
                 "reserve_output_tokens": config.reserve_output_tokens,
                 "ledger_path_sha256": hashlib.sha256(
                     str(Path(self._budget.database_path).resolve()).encode("utf-8")

@@ -22,6 +22,8 @@ def local(monkeypatch, tmp_path):
         "AES_USD_TO_PLN": "4",
         "AES_INPUT_USD_PER_MILLION": "2",
         "AES_OUTPUT_USD_PER_MILLION": "10",
+        "AES_CACHED_INPUT_USD_PER_MILLION": "0.10",
+        "AES_CACHE_WRITE_USD_PER_MILLION": "2.50",
     }.items():
         monkeypatch.setenv(name, value)
     factory = MagicMock()
@@ -78,7 +80,10 @@ def test_invalid_preflight_never_calls_provider(local, monkeypatch, name, value)
 
 def test_single_call_and_no_replay(local):
     result = api_smoke.execute_once()
-    assert result["estimated_cost_pln"] == "0.028000"
+    assert result["estimated_cost_pln"] == "0.030000"
+    assert result["cached_tokens"] is None
+    assert result["cache_write_tokens"] is None
+    assert result["reasoning_tokens"] is None
     assert (local.root / "smoke-attempt.json").exists()
     assert (local.root / "smoke-result.json").exists()
     saved = json.loads((local.root / "smoke-result.json").read_text(encoding="utf-8"))
@@ -101,4 +106,50 @@ def test_failed_attempt_cannot_be_retried(local, monkeypatch, capsys):
     assert (local.root / "smoke-attempt.json").exists()
     assert not (local.root / "smoke-result.json").exists()
     assert api_smoke.main() == 1
+    local.client.responses.parse.assert_called_once()
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "AES_CACHED_INPUT_USD_PER_MILLION",
+        "AES_CACHE_WRITE_USD_PER_MILLION",
+    ],
+)
+def test_missing_cache_price_denies_dispatch(local, monkeypatch, name):
+    monkeypatch.delenv(name)
+
+    with pytest.raises(ValueError):
+        api_smoke.execute_once()
+
+    local.factory.assert_not_called()
+    assert not (local.root / "smoke-attempt.json").exists()
+
+
+def test_smoke_reports_detailed_usage(local):
+    local.client.responses.parse.return_value.usage = SimpleNamespace(
+        input_tokens=2000,
+        output_tokens=600,
+        input_tokens_details=SimpleNamespace(
+            cached_tokens=500,
+            cache_write_tokens=1000,
+        ),
+        output_tokens_details=SimpleNamespace(
+            reasoning_tokens=300,
+        ),
+    )
+
+    result = api_smoke.execute_once()
+
+    assert result["cached_tokens"] == 500
+    assert result["cache_write_tokens"] == 1000
+    assert result["reasoning_tokens"] == 300
+    assert result["estimated_cost_pln"] == "0.038200"
+
+    saved = json.loads((local.root / "smoke-result.json").read_text(encoding="utf-8"))
+
+    settings = saved["experiment_settings"]["budget"]
+
+    assert settings["cached_input_usd_per_million"] == "0.10"
+    assert settings["cache_write_usd_per_million"] == "2.50"
     local.client.responses.parse.assert_called_once()

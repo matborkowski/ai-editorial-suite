@@ -87,7 +87,7 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
         raise ValueError("Explicit synthetic API authorization required")
     cases = load_cases(split)
     identity = {
-        "checkpoint_version": 2,
+        "checkpoint_version": 3,
         "experiment_settings": service.experiment_settings(),
         "split": split,
         "repeats": repeats,
@@ -154,6 +154,9 @@ def run(service, *, request, config, split, checkpoint, max_calls, repeats=3):
                         response=result.assessment.model_dump(mode="json"),
                         input_tokens=result.input_tokens,
                         output_tokens=result.output_tokens,
+                        cached_tokens=result.cached_tokens,
+                        cache_write_tokens=result.cache_write_tokens,
+                        reasoning_tokens=result.reasoning_tokens,
                         estimated_cost_pln=str(result.estimated_cost_pln),
                         execution=result.execution.model_dump(mode="json"),
                         schema_valid=True,

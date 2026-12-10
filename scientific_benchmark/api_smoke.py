@@ -70,12 +70,21 @@ def execute_once():
     key = os.environ.get("OPENAI_API_KEY", "").strip()
     if not model or not key:
         raise ValueError("Explicit model and API credential required")
+    for name in (
+        "AES_CACHED_INPUT_USD_PER_MILLION",
+        "AES_CACHE_WRITE_USD_PER_MILLION",
+    ):
+        if not os.environ.get(name, "").strip():
+            raise ValueError("Explicit reviewed cache prices required")
+
     config = BudgetConfig(
         limit_pln=LIMIT,
         usd_to_pln=Decimal(os.environ["AES_USD_TO_PLN"]),
         price=TokenPrice(
             Decimal(os.environ["AES_INPUT_USD_PER_MILLION"]),
             Decimal(os.environ["AES_OUTPUT_USD_PER_MILLION"]),
+            Decimal(os.environ["AES_CACHED_INPUT_USD_PER_MILLION"]),
+            Decimal(os.environ["AES_CACHE_WRITE_USD_PER_MILLION"]),
         ),
         reserve_output_tokens=OUTPUT_BOUND,
     )
@@ -152,6 +161,9 @@ def execute_once():
         "model_id": model,
         "input_tokens": result.input_tokens,
         "output_tokens": result.output_tokens,
+        "cached_tokens": result.cached_tokens,
+        "cache_write_tokens": result.cache_write_tokens,
+        "reasoning_tokens": result.reasoning_tokens,
         "estimated_cost_pln": str(result.estimated_cost_pln),
         "status": "completed",
     }
@@ -159,6 +171,7 @@ def execute_once():
         result_path,
         {
             **summary,
+            "experiment_settings": service.experiment_settings(),
             "execution": result.execution.model_dump(mode="json"),
             "response": result.assessment.model_dump(mode="json"),
         },
