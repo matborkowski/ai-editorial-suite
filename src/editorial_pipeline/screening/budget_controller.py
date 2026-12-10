@@ -21,11 +21,30 @@ class BudgetError(RuntimeError):
 class TokenPrice:
     input_usd_per_million: Decimal
     output_usd_per_million: Decimal
+    cached_input_usd_per_million: Decimal | None = None
+    cache_write_usd_per_million: Decimal | None = None
 
     def __post_init__(self):
-        for price in (self.input_usd_per_million, self.output_usd_per_million):
+        for price in (
+            self.input_usd_per_million,
+            self.output_usd_per_million,
+        ):
             if not isinstance(price, Decimal) or not price.is_finite() or price < 0:
                 raise ValueError("Token prices must be finite nonnegative decimals")
+
+        for price in (
+            self.cached_input_usd_per_million,
+            self.cache_write_usd_per_million,
+        ):
+            if price is not None and (
+                not isinstance(price, Decimal) or not price.is_finite() or price < 0
+            ):
+                raise ValueError("Invalid cache token price")
+
+        if (self.cached_input_usd_per_million is None) != (
+            self.cache_write_usd_per_million is None
+        ):
+            raise ValueError("Both cache prices must be configured together")
 
 
 @dataclass(frozen=True)
@@ -95,13 +114,55 @@ class BudgetController:
                 connection.execute("PRAGMA busy_timeout = 30000")
                 yield connection
 
-    def estimate_pln(self, input_tokens: int, output_tokens: int) -> Decimal:
+    def estimate_pln(
+        self,
+        input_tokens: int,
+        output_tokens: int,
+        *,
+        cached_tokens: int | None = None,
+        cache_write_tokens: int | None = None,
+    ) -> Decimal:
         if any(type(n) is not int or n < 0 for n in (input_tokens, output_tokens)):
             raise ValueError("Token counts must be nonnegative integers")
-        usd = (
-            Decimal(input_tokens) * self.config.price.input_usd_per_million
-            + Decimal(output_tokens) * self.config.price.output_usd_per_million
-        ) / Decimal(1_000_000)
+
+        for n in (cached_tokens, cache_write_tokens):
+            if n is not None and (type(n) is not int or n < 0):
+                raise ValueError("Invalid cache token count")
+
+        cached = cached_tokens or 0
+        written = cache_write_tokens or 0
+
+        if cached + written > input_tokens:
+            raise ValueError("Cache tokens exceed input tokens")
+
+        price = self.config.price
+
+        if price.cached_input_usd_per_million is None:
+            if cached or written:
+                raise ValueError("Cache pricing is not configured")
+
+            input_cost = Decimal(input_tokens) * price.input_usd_per_million
+        else:
+            remaining = input_tokens - cached - written
+
+            possible_rates = [price.input_usd_per_million]
+
+            if cached_tokens is None:
+                possible_rates.append(price.cached_input_usd_per_million)
+
+            if cache_write_tokens is None:
+                possible_rates.append(price.cache_write_usd_per_million)
+
+            input_cost = (
+                Decimal(remaining) * max(possible_rates)
+                + Decimal(cached) * price.cached_input_usd_per_million
+                + Decimal(written) * price.cache_write_usd_per_million
+            )
+
+        output_cost = Decimal(output_tokens) * price.output_usd_per_million
+
+        usd = (input_cost + output_cost) / Decimal(1_000_000)
+
         return _money(usd * self.config.usd_to_pln)
 
     def _committed_total(self, connection) -> Decimal:

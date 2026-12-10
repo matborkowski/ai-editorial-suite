@@ -179,3 +179,126 @@ def test_normal_settlement_allows_next_reservation(tmp_path, config):
 def test_invalid_output_reservation_rejected(config, value):
     with pytest.raises(ValueError):
         BudgetConfig(config.limit_pln, config.usd_to_pln, config.price, value)
+
+
+@pytest.fixture
+def cache_config():
+    return BudgetConfig(
+        limit_pln=Decimal("100"),
+        usd_to_pln=Decimal("5.50"),
+        price=TokenPrice(
+            input_usd_per_million=Decimal("2"),
+            output_usd_per_million=Decimal("10"),
+            cached_input_usd_per_million=Decimal("0.10"),
+            cache_write_usd_per_million=Decimal("2.50"),
+        ),
+    )
+
+
+@pytest.mark.parametrize(
+    "cached,written,expected",
+    [
+        (0, 0, "0.047751"),
+        (0, 1271, "0.051247"),
+        (1271, 0, "0.034470"),
+        (None, None, "0.051247"),
+        (0, None, "0.051247"),
+        (None, 0, "0.047751"),
+    ],
+)
+def test_cache_aware_cost_estimate(tmp_path, cache_config, cached, written, expected):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+    assert controller.estimate_pln(
+        1271,
+        614,
+        cached_tokens=cached,
+        cache_write_tokens=written,
+    ) == Decimal(expected)
+
+
+def test_mixed_cache_cost(tmp_path, cache_config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+    assert controller.estimate_pln(
+        2000,
+        600,
+        cached_tokens=500,
+        cache_write_tokens=1000,
+    ) == Decimal("0.052525")
+
+
+def test_cache_aware_reservation(tmp_path, cache_config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+    reservation = controller.reserve(
+        input_tokens=20000,
+        output_tokens=4096,
+    )
+    assert reservation.reserved_pln == Decimal("0.500280")
+
+
+@pytest.mark.parametrize("value", [-1, True, 1.5, "10"])
+def test_invalid_cache_token_count(tmp_path, cache_config, value):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+
+    for field in ("cached_tokens", "cache_write_tokens"):
+        with pytest.raises(ValueError):
+            controller.estimate_pln(1000, 500, **{field: value})
+
+
+def test_cache_counts_cannot_exceed_input(tmp_path, cache_config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+
+    with pytest.raises(ValueError):
+        controller.estimate_pln(
+            1000,
+            500,
+            cached_tokens=600,
+            cache_write_tokens=500,
+        )
+
+
+@pytest.mark.parametrize(
+    "value",
+    [
+        Decimal("-1"),
+        Decimal("NaN"),
+        Decimal("Infinity"),
+        Decimal("-Infinity"),
+        2.5,
+    ],
+)
+def test_invalid_cache_price(value):
+    with pytest.raises(ValueError):
+        TokenPrice(
+            Decimal("2"),
+            Decimal("10"),
+            value,
+            Decimal("2.50"),
+        )
+
+    with pytest.raises(ValueError):
+        TokenPrice(
+            Decimal("2"),
+            Decimal("10"),
+            Decimal("0.10"),
+            value,
+        )
+
+
+def test_partial_cache_price_configuration_rejected():
+    with pytest.raises(ValueError):
+        TokenPrice(
+            Decimal("2"),
+            Decimal("10"),
+            cached_input_usd_per_million=Decimal("0.10"),
+        )
+
+
+def test_legacy_config_rejects_unpriced_cache_usage(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+
+    with pytest.raises(ValueError):
+        controller.estimate_pln(
+            1000,
+            500,
+            cached_tokens=100,
+        )
