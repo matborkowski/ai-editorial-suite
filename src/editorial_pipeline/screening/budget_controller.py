@@ -251,8 +251,24 @@ class BudgetController:
         *,
         input_tokens: int,
         output_tokens: int,
+        cached_tokens: int | None = None,
+        cache_write_tokens: int | None = None,
+        reasoning_tokens: int | None = None,
     ) -> Decimal:
-        actual = self.estimate_pln(input_tokens, output_tokens)
+        actual = self.estimate_pln(
+            input_tokens,
+            output_tokens,
+            cached_tokens=cached_tokens,
+            cache_write_tokens=cache_write_tokens,
+        )
+
+        if reasoning_tokens is not None and (
+            type(reasoning_tokens) is not int
+            or reasoning_tokens < 0
+            or reasoning_tokens > output_tokens
+        ):
+            raise ValueError("Invalid reasoning token count")
+
         try:
             with self._connect() as connection:
                 connection.execute("BEGIN IMMEDIATE")
@@ -260,24 +276,43 @@ class BudgetController:
                     "SELECT status, reserved_pln FROM budget_entries WHERE reservation_id = ?",
                     (reservation.reservation_id,),
                 ).fetchone()
+
                 if row is None or row[0] != "reserved":
                     connection.rollback()
                     raise BudgetError("Budget reservation is not active")
+
                 connection.execute(
                     """
                     UPDATE budget_entries
-                    SET actual_pln = ?, status = 'settled'
+                    SET actual_pln = ?,
+                        status = 'settled',
+                        actual_input_tokens = ?,
+                        actual_output_tokens = ?,
+                        cached_tokens = ?,
+                        cache_write_tokens = ?,
+                        reasoning_tokens = ?
                     WHERE reservation_id = ?
                     """,
-                    (str(actual), reservation.reservation_id),
+                    (
+                        str(actual),
+                        input_tokens,
+                        output_tokens,
+                        cached_tokens,
+                        cache_write_tokens,
+                        reasoning_tokens,
+                        reservation.reservation_id,
+                    ),
                 )
                 connection.commit()
+
         except sqlite3.Error:
             raise BudgetError("Actual API usage could not be recorded") from None
+
         if actual > Decimal(row[1]):
             raise BudgetError(
                 "Actual cost exceeded reservation; reconciliation required"
             )
+
         return actual
 
     def mark_uncertain(self, reservation: BudgetReservation) -> None:

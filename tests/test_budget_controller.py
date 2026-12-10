@@ -408,3 +408,148 @@ def test_ledger_migration_is_idempotent(tmp_path, config):
 
     for column in MIGRATION_COLUMNS:
         assert columns.count(column) == 1
+
+
+def test_settlement_records_detailed_usage(tmp_path, cache_config):
+    path = tmp_path / "budget.sqlite3"
+    controller = BudgetController(path, cache_config)
+
+    reservation = controller.reserve(input_tokens=20000)
+
+    actual = controller.settle(
+        reservation,
+        input_tokens=2000,
+        output_tokens=600,
+        cached_tokens=500,
+        cache_write_tokens=1000,
+        reasoning_tokens=300,
+    )
+
+    assert actual == Decimal("0.052525")
+    assert controller.committed_pln == actual
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT reserved_pln, actual_pln, status,
+                   input_tokens, output_tokens,
+                   actual_input_tokens, actual_output_tokens,
+                   cached_tokens, cache_write_tokens,
+                   reasoning_tokens
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (
+        "0.500280",
+        "0.052525",
+        "settled",
+        20000,
+        4096,
+        2000,
+        600,
+        500,
+        1000,
+        300,
+    )
+
+
+def test_settlement_preserves_missing_details(tmp_path, cache_config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+
+    reservation = controller.reserve(input_tokens=20000)
+
+    actual = controller.settle(
+        reservation,
+        input_tokens=1271,
+        output_tokens=614,
+    )
+
+    assert actual == Decimal("0.051247")
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT actual_input_tokens, actual_output_tokens,
+                   cached_tokens, cache_write_tokens, reasoning_tokens
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (1271, 614, None, None, None)
+
+
+def test_settlement_preserves_explicit_zero_details(tmp_path, cache_config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+
+    reservation = controller.reserve(input_tokens=20000)
+
+    actual = controller.settle(
+        reservation,
+        input_tokens=1271,
+        output_tokens=614,
+        cached_tokens=0,
+        cache_write_tokens=0,
+        reasoning_tokens=0,
+    )
+
+    assert actual == Decimal("0.047751")
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT cached_tokens, cache_write_tokens, reasoning_tokens
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (0, 0, 0)
+
+
+@pytest.mark.parametrize("value", [-1, True, 1.5, "10", 615])
+def test_settlement_rejects_invalid_reasoning(tmp_path, cache_config, value):
+    controller = BudgetController(tmp_path / "budget.sqlite3", cache_config)
+
+    reservation = controller.reserve(input_tokens=20000)
+
+    with pytest.raises(ValueError):
+        controller.settle(
+            reservation,
+            input_tokens=1271,
+            output_tokens=614,
+            reasoning_tokens=value,
+        )
+
+    assert controller.committed_pln == reservation.reserved_pln
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            "SELECT status, actual_pln FROM budget_entries"
+        ).fetchone()
+
+    assert row == ("reserved", None)
+
+
+def test_legacy_settlement_records_actual_tokens(tmp_path, config):
+    controller = BudgetController(tmp_path / "budget.sqlite3", config)
+
+    reservation = controller.reserve(input_tokens=20000)
+
+    actual = controller.settle(
+        reservation,
+        input_tokens=1000,
+        output_tokens=500,
+    )
+
+    assert actual == Decimal("0.028000")
+
+    with controller._connect() as connection:
+        row = connection.execute(
+            """
+            SELECT actual_input_tokens, actual_output_tokens,
+                   cached_tokens, cache_write_tokens, reasoning_tokens
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == (1000, 500, None, None, None)
