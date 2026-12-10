@@ -111,7 +111,7 @@ review, CI, account/model access and pricing have been confirmed. See
 The benchmark has 60 synthetic excerpts and requires human adjudication;
 no scientific accuracy results are claimed.
 
-CR-02 local verification at `a04f68b` (2026-12-10): 1036 regression tests, four UI tests and Ruff passed. Final CI and coverage verification remain pending.
+CR-02 local verification at `a04f68b` (2026-12-10): 1036 regression tests, four UI tests and Ruff passed. Local verification at `016439d` confirmed 1036 regression tests, four UI tests, 95.96% combined coverage and zero reported warnings. Final CI verification remains pending.
 
 Local preflight baseline at `b131a98` (2026-12-08): 934 tests passed,
 95.76% combined coverage; subsequent formatting and ignore-rule changes

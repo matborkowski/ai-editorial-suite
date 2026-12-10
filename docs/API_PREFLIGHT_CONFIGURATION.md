@@ -59,4 +59,4 @@ smoke entry point trusts local environment configuration; the documented
 rates must be reviewed before dispatch and must not be changed during a run.
 M001 demonstrated model access and structured response acceptance. The original local estimate was PLN 0.047751 for 1271 input and 614 output tokens. Detailed cache usage was not recorded. Cache-aware billing reconciliation and explicit cache options remain unverified against a live response.
 
-The smoke entry point rejects prices and conversion rates below the reviewed configuration. These static minimums are not a dynamic provider price guarantee.
+The smoke entry point rejects prices and conversion rates below the reviewed configuration. These static minimums are not a dynamic provider price guarantee. They are not automatically bound to the configured model ID. The selected model and applicable prices must be reviewed before any additional live experiment.

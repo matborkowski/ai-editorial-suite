@@ -76,6 +76,9 @@ pending reservations are conservatively treated as potentially dispatched.
 
 ## Known limitations
 
+- Undispatched reservations may remain charged after an interrupted or denied dispatch. Administrative reconciliation is not implemented.
+- Workers sharing a ledger must use consistent, reviewed budget and pricing configuration.
+
 - The module models standard input, cached input, cache-write and output pricing.
 - Tool calls, image/audio tokens and other billing dimensions remain unsupported.
 - Ledger validation does not provide cryptographic tamper protection.
