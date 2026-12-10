@@ -8,6 +8,7 @@ from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening.llm_provider_openai import (
     OpenAIProvider,
     OpenAIProviderError,
+    TokenUsage,
 )
 from src.editorial_pipeline.screening.llm_request import (
     build_methodology_request,
@@ -204,3 +205,149 @@ def test_unavailable_or_invalid_metadata_is_not_invented(request_envelope, value
     assert metadata.resolved_model_id is None
     assert metadata.response_id is None
     assert metadata.reported_service_tier is None
+
+
+def test_token_usage_accepts_complete_details():
+    usage = TokenUsage(
+        input_tokens=2000,
+        output_tokens=600,
+        cached_tokens=500,
+        cache_write_tokens=1000,
+        reasoning_tokens=300,
+    )
+
+    assert usage.input_tokens == 2000
+    assert usage.output_tokens == 600
+    assert usage.cached_tokens == 500
+    assert usage.cache_write_tokens == 1000
+    assert usage.reasoning_tokens == 300
+
+
+def test_token_usage_preserves_backward_compatibility():
+    usage = TokenUsage(1000, 500)
+
+    assert usage.cached_tokens is None
+    assert usage.cache_write_tokens is None
+    assert usage.reasoning_tokens is None
+
+
+def test_token_usage_distinguishes_zero_from_missing():
+    usage = TokenUsage(
+        1000,
+        500,
+        cached_tokens=0,
+        cache_write_tokens=0,
+        reasoning_tokens=0,
+    )
+
+    assert usage.cached_tokens == 0
+    assert usage.cache_write_tokens == 0
+    assert usage.reasoning_tokens == 0
+
+
+@pytest.mark.parametrize(
+    "field",
+    [
+        "input_tokens",
+        "output_tokens",
+        "cached_tokens",
+        "cache_write_tokens",
+        "reasoning_tokens",
+    ],
+)
+@pytest.mark.parametrize("value", [-1, True, 1.5, "10"])
+def test_token_usage_rejects_invalid_values(field, value):
+    values = {
+        "input_tokens": 1000,
+        "output_tokens": 500,
+    }
+    values[field] = value
+
+    with pytest.raises(ValueError):
+        TokenUsage(**values)
+
+
+def test_token_usage_rejects_excessive_cache_tokens():
+    with pytest.raises(ValueError, match="Cache tokens"):
+        TokenUsage(
+            1000,
+            500,
+            cached_tokens=600,
+            cache_write_tokens=500,
+        )
+
+
+def test_token_usage_rejects_excessive_reasoning_tokens():
+    with pytest.raises(ValueError, match="Reasoning tokens"):
+        TokenUsage(1000, 500, reasoning_tokens=501)
+
+
+@pytest.mark.parametrize(
+    "status",
+    ["completed", "incomplete"],
+)
+def test_provider_extracts_detailed_usage(request_envelope, status):
+    response = SimpleNamespace(
+        status=status,
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
+            assessed_block_ids=("B1",),
+        ),
+        usage=SimpleNamespace(
+            input_tokens=2000,
+            output_tokens=600,
+            input_tokens_details=SimpleNamespace(
+                cached_tokens=500,
+                cache_write_tokens=1000,
+            ),
+            output_tokens_details=SimpleNamespace(
+                reasoning_tokens=300,
+            ),
+        ),
+    )
+
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(FakeResponses(response)),
+    )
+
+    if status == "completed":
+        usage = provider.assess_with_usage(request_envelope).usage
+    else:
+        with pytest.raises(OpenAIProviderError) as exc:
+            provider.assess_with_usage(request_envelope)
+
+        usage = exc.value.usage
+
+    assert usage == TokenUsage(
+        2000,
+        600,
+        cached_tokens=500,
+        cache_write_tokens=1000,
+        reasoning_tokens=300,
+    )
+
+
+def test_provider_handles_missing_usage_details(
+    request_envelope,
+):
+    response = SimpleNamespace(
+        status="completed",
+        output_parsed=LLMAssessmentResponse(
+            status=AssessmentStatus.NO_ISSUES_DETECTED,
+            assessed_block_ids=("B1",),
+        ),
+        usage=SimpleNamespace(
+            input_tokens=1000,
+            output_tokens=500,
+        ),
+    )
+
+    provider = OpenAIProvider(
+        model_id="test-model",
+        client=FakeClient(FakeResponses(response)),
+    )
+
+    result = provider.assess_with_usage(request_envelope)
+
+    assert result.usage == TokenUsage(1000, 500)

@@ -22,12 +22,34 @@ from src.editorial_pipeline.screening_models import APIExecutionMetadata
 class TokenUsage:
     input_tokens: int
     output_tokens: int
+    cached_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    reasoning_tokens: int | None = None
 
     def __post_init__(self):
-        if any(
-            type(n) is not int or n < 0 for n in (self.input_tokens, self.output_tokens)
+        for value in (self.input_tokens, self.output_tokens):
+            if type(value) is not int or value < 0:
+                raise ValueError("Invalid token usage")
+
+        for value in (
+            self.cached_tokens,
+            self.cache_write_tokens,
+            self.reasoning_tokens,
         ):
-            raise ValueError("Invalid token usage")
+            if value is not None and (type(value) is not int or value < 0):
+                raise ValueError("Invalid detailed token usage")
+
+        cached = self.cached_tokens or 0
+        written = self.cache_write_tokens or 0
+
+        if cached + written > self.input_tokens:
+            raise ValueError("Cache tokens exceed input tokens")
+
+        if (
+            self.reasoning_tokens is not None
+            and self.reasoning_tokens > self.output_tokens
+        ):
+            raise ValueError("Reasoning tokens exceed output tokens")
 
 
 @dataclass(frozen=True)
@@ -156,7 +178,18 @@ class OpenAIProvider(LLMProvider):
         raw_usage = getattr(response, "usage", None)
         if raw_usage is not None:
             try:
-                usage = TokenUsage(raw_usage.input_tokens, raw_usage.output_tokens)
+                input_details = getattr(raw_usage, "input_tokens_details", None)
+                output_details = getattr(raw_usage, "output_tokens_details", None)
+
+                usage = TokenUsage(
+                    input_tokens=raw_usage.input_tokens,
+                    output_tokens=raw_usage.output_tokens,
+                    cached_tokens=getattr(input_details, "cached_tokens", None),
+                    cache_write_tokens=getattr(
+                        input_details, "cache_write_tokens", None
+                    ),
+                    reasoning_tokens=getattr(output_details, "reasoning_tokens", None),
+                )
             except (AttributeError, ValueError):
                 pass
 
