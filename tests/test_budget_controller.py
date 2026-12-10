@@ -1,5 +1,8 @@
 import sqlite3
+import subprocess
+import sys
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import closing
 from decimal import Decimal
 
 import pytest
@@ -620,3 +623,167 @@ def test_concurrent_dispatch_is_serialized(tmp_path, config):
         results = list(pool.map(attempt, reservations))
 
     assert sum(results) == 1
+
+
+def test_concurrent_legacy_migration(tmp_path, config):
+    path = tmp_path / "legacy.sqlite3"
+
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute(
+            """
+            CREATE TABLE budget_entries (
+                reservation_id TEXT PRIMARY KEY,
+                reserved_pln TEXT NOT NULL,
+                actual_pln TEXT,
+                status TEXT NOT NULL,
+                input_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL
+            )
+            """
+        )
+        connection.execute(
+            """
+            INSERT INTO budget_entries
+            VALUES ('legacy', '0.500000', NULL,
+                    'reserved', 20000, 4096)
+            """
+        )
+        connection.commit()
+
+    def initialize(_):
+        controller = BudgetController(path, config)
+        return controller.committed_pln
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(initialize, range(8)))
+
+    assert results == [Decimal("0.500000")] * 8
+
+    with closing(sqlite3.connect(path)) as connection:
+        row = connection.execute(
+            "SELECT status, dispatch_started FROM budget_entries"
+        ).fetchone()
+
+        columns = [
+            item[1] for item in connection.execute("PRAGMA table_info(budget_entries)")
+        ]
+
+    assert row == ("reserved", 1)
+    assert columns.count("dispatch_started") == 1
+
+    for column in MIGRATION_COLUMNS:
+        assert columns.count(column) == 1
+
+
+def test_sqlite_settlement_write_failure(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+    controller = BudgetController(path, config)
+    reservation = controller.reserve(input_tokens=10000)
+    controller.begin_dispatch(reservation)
+
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_updates
+            BEFORE UPDATE ON budget_entries
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated storage error');
+            END
+            """
+        )
+        connection.commit()
+
+    with pytest.raises(BudgetError):
+        controller.settle(
+            reservation,
+            input_tokens=1000,
+            output_tokens=500,
+        )
+
+    with pytest.raises(BudgetError):
+        controller.mark_uncertain(reservation)
+
+    restarted = BudgetController(path, config)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        restarted.reserve(input_tokens=10000)
+
+    with closing(sqlite3.connect(path)) as connection:
+        row = connection.execute(
+            """
+            SELECT status, dispatch_started, actual_pln
+            FROM budget_entries
+            """
+        ).fetchone()
+
+    assert row == ("reserved", 1, None)
+
+
+def test_sqlite_dispatch_write_failure(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+    controller = BudgetController(path, config)
+    reservation = controller.reserve(input_tokens=10000)
+
+    with closing(sqlite3.connect(path)) as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_dispatch
+            BEFORE UPDATE OF dispatch_started ON budget_entries
+            BEGIN
+                SELECT RAISE(ABORT, 'Simulated dispatch error');
+            END
+            """
+        )
+        connection.commit()
+
+    with pytest.raises(BudgetError):
+        controller.begin_dispatch(reservation)
+
+    with closing(sqlite3.connect(path)) as connection:
+        row = connection.execute(
+            "SELECT status, dispatch_started FROM budget_entries"
+        ).fetchone()
+
+    assert row == ("reserved", 0)
+
+
+def test_abrupt_process_exit_preserves_dispatch_block(tmp_path, config):
+    path = tmp_path / "budget.sqlite3"
+
+    code = """
+import os
+import sys
+from decimal import Decimal
+from src.editorial_pipeline.screening.budget_controller import (
+    BudgetController, BudgetConfig, TokenPrice
+)
+
+controller = BudgetController(
+    sys.argv[1],
+    BudgetConfig(
+        limit_pln=Decimal("100"),
+        usd_to_pln=Decimal("4"),
+        price=TokenPrice(Decimal("2"), Decimal("10")),
+    ),
+)
+
+reservation = controller.reserve(input_tokens=10000)
+controller.begin_dispatch(reservation)
+os._exit(17)
+"""
+
+    result = subprocess.run(
+        [sys.executable, "-c", code, str(path)],
+        capture_output=True,
+        timeout=30,
+        check=False,
+    )
+
+    assert result.returncode == 17
+
+    restarted = BudgetController(path, config)
+
+    with pytest.raises(BudgetError, match="reconciliation"):
+        restarted.reserve(input_tokens=10000)
+
+    assert restarted.committed_pln == Decimal("0.243840")
