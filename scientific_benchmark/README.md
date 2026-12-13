@@ -47,6 +47,21 @@ The CLI is dry-run only. The Python `run()` function requires an explicitly supp
 
 ## Offline adjudication workflow
 
+Offline adjudication accepts checkpoint versions 2 and 3. Both use the same
+case, run and response format. Version 3 adds cache pricing and detailed
+token counts, which may be null. Early v3 checkpoints may lack explicit
+prompt cache options. Review preserves the original checkpoint without
+inferring missing usage or converting versions. Version 2 remains read-only
+for review and cannot resume under the v3 runner. Never relabel a checkpoint.
+
+For runner checkpoints, adjudication checks provider and budget settings
+and compares completed executions with the requested model, prompt, schema,
+reasoning effort, output cap, service tier and storage setting. Completed
+records must share one resolved model ID. Explicit nulls are allowed when
+all IDs are unknown. A missing ID field is invalid. Minimal v2 review inputs
+without settings or execution metadata cannot establish model consistency.
+These checks do not authenticate checkpoints or reconstruct billing.
+
 Use private files outside the repository. The following commands assume an
 existing development checkpoint with three repetitions; they make no API calls.
 

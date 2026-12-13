@@ -135,6 +135,46 @@ def test_invalid_checkpoint_rejected(state, change):
         prepare(state)
 
 
+@pytest.mark.parametrize("version", [None, True, 2.0, 3.0, "3", 4])
+def test_unsupported_version_rejected(state, version):
+    state["identity"]["checkpoint_version"] = version
+    with pytest.raises(ValueError, match="Unsupported checkpoint version"):
+        prepare(state)
+
+
+@pytest.mark.parametrize(
+    ("section", "key"),
+    [
+        ("root", "identity"),
+        ("root", "records"),
+        ("identity", "checkpoint_version"),
+        ("identity", "split"),
+        ("identity", "repeats"),
+        ("identity", "dataset_sha256"),
+        ("record", "case_id"),
+        ("record", "run"),
+        ("record", "status"),
+        ("record", "response"),
+    ],
+)
+def test_missing_checkpoint_field_rejected(state, section, key):
+    sections = {
+        "root": state,
+        "identity": state["identity"],
+        "record": state["records"][0],
+    }
+    del sections[section][key]
+    with pytest.raises(ValueError):
+        prepare(state)
+
+
+@pytest.mark.parametrize("records", [None, {}, [None], [{"case_id": []}]])
+def test_malformed_records_rejected(state, records):
+    state["records"] = records
+    with pytest.raises(ValueError):
+        prepare(state)
+
+
 def test_invalid_source_pointer_rejected(state):
     state["records"][0]["response"]["findings"][0]["source_references"][0][
         "end_offset"

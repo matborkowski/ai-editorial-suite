@@ -6,7 +6,10 @@ from unittest.mock import Mock
 
 import pytest
 
+from scientific_benchmark import benchmark_runner
+from scientific_benchmark.adjudication import finalize, prepare
 from scientific_benchmark.benchmark_runner import load_cases, run, to_context
+from scientific_benchmark.evaluation import evaluate
 from src.editorial_pipeline.privacy_models import DataClassification, ProcessingRequest
 from src.editorial_pipeline.screening.budget_controller import (
     BudgetConfig,
@@ -105,6 +108,212 @@ def test_run_records_usage_without_adjudication(env):
     assert "expected_class" not in payload
     assert "expected_issue" not in payload
     assert "M001" not in payload
+
+
+def test_v3_checkpoint_through_adjudication_and_evaluation(env, tmp_path, monkeypatch):
+    monkeypatch.setattr(benchmark_runner, "ROOT", tmp_path)
+    block = {"block_id": "b001", "section": "methods", "text": "Samples were weighed."}
+    cases = [{"case_id": "demo", "blocks": [block]}]
+    (tmp_path / "development_cases.json").write_text(
+        json.dumps(cases), encoding="utf-8"
+    )
+    env.client.responses.parse.return_value.output_parsed = (
+        LLMAssessmentResponse.model_validate_json(
+            json.dumps(
+                {
+                    "status": "issues_detected",
+                    "assessed_block_ids": ["b001"],
+                    "findings": [
+                        {
+                            "severity": "major",
+                            "finding_kind": "missing_information",
+                            "title": "Balance resolution",
+                            "description": "Resolution is not reported.",
+                            "recommended_action": "Specify the balance resolution.",
+                        }
+                    ],
+                }
+            )
+        )
+    )
+    run(env.service, **env.options, repeats=1)
+    env.client.responses.parse.assert_called_once()
+    path = env.options["checkpoint"]
+    original = path.read_bytes()
+    state = json.loads(original)
+    assert state["identity"]["checkpoint_version"] == 3
+    rows = prepare(state)
+    finding = rows[0]["findings"][0]
+    assert finding["source_finding"] == state["records"][0]["response"]["findings"][0]
+    finding["outcome"] = "correct_detection"
+    rows[0].update(adjudicated=True, fabricated_data=False)
+    records = finalize(state, rows)
+    truth = [
+        {
+            "case_id": "demo",
+            "split": "development",
+            "expected_class": "missing_information",
+        }
+    ]
+    report = evaluate(truth, records, split="development", repeats=1)
+    assert report["counts"]["correct_detection"] == report["planned_runs"] == 1
+    assert state == json.loads(original)
+    assert path.read_bytes() == original
+
+
+@pytest.mark.parametrize(
+    ("section", "key"),
+    [
+        ("identity", "experiment_settings"),
+        ("identity", "journal_config_sha256"),
+        ("identity", "prompt_version"),
+        ("budget", "cached_input_usd_per_million"),
+        ("record", "execution"),
+        ("record", "cached_tokens"),
+        ("record", "response"),
+        ("record", "schema_valid"),
+    ],
+)
+def test_v3_missing_metadata_rejected(env, section, key):
+    state = run(env.service, **env.options)
+    identity = state["identity"]
+    sections = {
+        "identity": identity,
+        "budget": identity["experiment_settings"]["budget"],
+        "record": state["records"][0],
+    }
+    del sections[section][key]
+    with pytest.raises(ValueError):
+        prepare(state)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        {"cached_tokens": 1001},
+        {"execution": {}},
+        {"estimated_cost_pln": "NaN"},
+        {"source_locations_valid": False},
+        {"response": {"status": "invalid"}},
+    ],
+)
+def test_malformed_v3_completion_rejected(env, change):
+    state = run(env.service, **env.options)
+    state["records"][0].update(change)
+    with pytest.raises(ValueError):
+        prepare(state)
+
+
+def test_historical_checkpoint_versions_are_not_interchangeable(env):
+    state = run(env.service, **env.options)
+    identity = state["identity"]
+    settings = identity["experiment_settings"]
+    # Early v3 checkpoints predate explicit prompt cache options.
+    del settings["provider"]["prompt_cache_options"]
+    expected = prepare(state)
+    identity["checkpoint_version"] = 2
+    with pytest.raises(ValueError, match="Incompatible v2 checkpoint settings"):
+        prepare(state)
+    for key in ("cached_input_usd_per_million", "cache_write_usd_per_million"):
+        del settings["budget"][key]
+    with pytest.raises(ValueError, match="Incompatible v2 checkpoint usage"):
+        prepare(state)
+    for key in ("cached_tokens", "cache_write_tokens", "reasoning_tokens"):
+        del state["records"][0][key]
+    assert prepare(state) == expected
+
+
+@pytest.fixture(params=[2, 3])
+def review_checkpoint(env, request):
+    state = run(env.service, **dict(env.options, max_calls=2))
+    if request.param == 2:
+        identity = state["identity"]
+        identity["checkpoint_version"] = 2
+        settings = identity["experiment_settings"]
+        del settings["provider"]["prompt_cache_options"]
+        for key in ("cached_input_usd_per_million", "cache_write_usd_per_million"):
+            del settings["budget"][key]
+        for record in state["records"]:
+            for key in ("cached_tokens", "cache_write_tokens", "reasoning_tokens"):
+                del record[key]
+    return state
+
+
+@pytest.mark.parametrize("second", ["other-model", None])
+def test_review_rejects_mixed_models(review_checkpoint, second):
+    review_checkpoint["records"][1]["execution"]["resolved_model_id"] = second
+    with pytest.raises(ValueError, match="Provider-reported model changed"):
+        prepare(review_checkpoint)
+
+
+def test_review_accepts_consistently_unknown_model(review_checkpoint):
+    for record in review_checkpoint["records"]:
+        record["execution"]["resolved_model_id"] = None
+    assert len(prepare(review_checkpoint)) == 60
+    del review_checkpoint["records"][0]["execution"]["resolved_model_id"]
+    with pytest.raises(ValueError):
+        prepare(review_checkpoint)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("reasoning_effort", "high"),
+        ("max_output_tokens", 128),
+        ("service_tier", "flex"),
+        ("store", True),
+    ],
+)
+def test_review_rejects_settings_mismatch(review_checkpoint, field, value):
+    review_checkpoint["identity"]["experiment_settings"]["provider"][field] = value
+    before = json.dumps(review_checkpoint)
+    with pytest.raises(ValueError):
+        prepare(review_checkpoint)
+    assert json.dumps(review_checkpoint) == before
+
+
+@pytest.mark.parametrize("field", ["requested_service_tier", "store"])
+def test_review_does_not_infer_execution_defaults(review_checkpoint, field):
+    del review_checkpoint["records"][0]["execution"][field]
+    with pytest.raises(ValueError, match="Inconsistent checkpoint execution"):
+        prepare(review_checkpoint)
+
+
+def test_review_compares_requested_tier_only(review_checkpoint):
+    review_checkpoint["records"][0]["execution"]["reported_service_tier"] = "other"
+    assert prepare(review_checkpoint)[0]["status"] == "completed"
+
+
+@pytest.mark.parametrize(
+    ("group", "field", "value"),
+    [
+        (None, "input_token_bound", True),
+        (None, "input_token_bound", 0),
+        ("provider", "provider_id", "unknown"),
+        ("provider", "reasoning_effort", "invalid"),
+        ("provider", "max_output_tokens", 0),
+        ("provider", "store", 0),
+        ("provider", "prompt_cache_options", {"mode": "implicit"}),
+        ("budget", "limit_pln", "NaN"),
+        ("budget", "usd_to_pln", "0"),
+        ("budget", "input_usd_per_million", -1),
+        ("budget", "output_usd_per_million", "-1"),
+        ("budget", "cached_input_usd_per_million", "1"),
+        ("budget", "cache_write_usd_per_million", "Infinity"),
+        ("budget", "reserve_output_tokens", True),
+    ],
+)
+def test_review_rejects_invalid_settings_without_completions(env, group, field, value):
+    state = run(env.service, **env.options)
+    state["records"] = [
+        {"case_id": state["records"][0]["case_id"], "run": 1, "status": "in_flight"}
+    ]
+    assert prepare(state)[0]["status"] == "needs_review"
+    settings = state["identity"]["experiment_settings"]
+    target = settings[group] if group else settings
+    target[field] = value
+    with pytest.raises(ValueError):
+        prepare(state)
 
 
 def test_resume_does_not_repeat_completed_run(env):
@@ -250,6 +459,7 @@ def test_checkpoint_records_detailed_usage(env):
     assert record["cache_write_tokens"] == 1000
     assert record["reasoning_tokens"] == 300
     assert record["estimated_cost_pln"] == "0.038200"
+    assert prepare(state)[0]["status"] == "completed"
 
 
 @pytest.mark.parametrize(

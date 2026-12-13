@@ -3,38 +3,177 @@
 import argparse
 import hashlib
 import json
+import re
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
+
+from pydantic import ValidationError
 
 from scientific_benchmark.benchmark_runner import load_cases, to_context
 from scientific_benchmark.evaluation import OUTCOMES
+from src.editorial_pipeline.screening.budget_controller import BudgetConfig, TokenPrice
 from src.editorial_pipeline.screening.llm_models import (
     LLMAssessmentResponse,
     validate_response_against_context,
 )
+from src.editorial_pipeline.screening.llm_provider_openai import TokenUsage
+from src.editorial_pipeline.screening_models import APIExecutionMetadata
+
+_CACHE_PRICES = {"cached_input_usd_per_million", "cache_write_usd_per_million"}
+_DETAILED_USAGE = {"cached_tokens", "cache_write_tokens", "reasoning_tokens"}
+
+
+def _decimal(value: str) -> Decimal:
+    if not isinstance(value, str):
+        raise ValueError("Invalid checkpoint decimal")
+    return Decimal(value)
+
+
+def _validate_settings(identity: dict, version: int) -> None:
+    settings = identity.get("experiment_settings")
+    if not isinstance(settings, dict):
+        raise ValueError("Missing experiment settings")
+    provider = settings.get("provider")
+    budget = settings.get("budget")
+    if not isinstance(provider, dict) or not isinstance(budget, dict):
+        raise ValueError("Invalid experiment settings")
+    if version == 2 and _CACHE_PRICES.intersection(budget):
+        raise ValueError("Incompatible v2 checkpoint settings")
+    if version == 3 and not _CACHE_PRICES.issubset(budget):
+        raise ValueError("Missing cache prices")
+    try:
+        BudgetConfig(
+            limit_pln=_decimal(budget["limit_pln"]),
+            usd_to_pln=_decimal(budget["usd_to_pln"]),
+            reserve_output_tokens=budget["reserve_output_tokens"],
+            price=TokenPrice(
+                input_usd_per_million=_decimal(budget["input_usd_per_million"]),
+                output_usd_per_million=_decimal(budget["output_usd_per_million"]),
+                **{
+                    key: _decimal(budget[key])
+                    for key in _CACHE_PRICES
+                    if budget.get(key) is not None
+                },
+            ),
+        )
+    except (KeyError, InvalidOperation, ValueError):
+        raise ValueError("Invalid checkpoint budget") from None
+
+    bound = settings.get("input_token_bound")
+    cap = provider.get("max_output_tokens")
+    if (
+        type(bound) is not int
+        or bound < 1
+        or type(cap) is not int
+        or cap < 1
+        or provider.get("provider_id") != "openai"
+        or provider.get("service_tier") != "default"
+        or provider.get("store") is not False
+        or "reasoning_effort" not in provider
+        or provider["reasoning_effort"] not in (None, "low", "medium", "high")
+        or (
+            "prompt_cache_options" in provider
+            and provider["prompt_cache_options"] != {"mode": "implicit", "ttl": "30m"}
+        )
+        or not all(
+            isinstance(identity.get(key), str) and identity[key].strip()
+            for key in ("model_id", "prompt_version", "response_schema_version")
+        )
+        or not re.fullmatch(r"[a-zA-Z0-9_.-]{1,128}", identity["model_id"])
+        or provider.get("model_id") != identity["model_id"]
+        or not all(
+            isinstance(digest, str) and re.fullmatch("[0-9a-f]{64}", digest)
+            for digest in (
+                identity.get("journal_config_sha256"),
+                budget.get("ledger_path_sha256"),
+            )
+        )
+    ):
+        raise ValueError("Invalid checkpoint provenance")
+
+
+def _resolved_model(record: dict, identity: dict) -> str | None:
+    try:
+        metadata = record["execution"]
+        execution = APIExecutionMetadata.model_validate(metadata)
+    except (KeyError, ValidationError):
+        raise ValueError("Invalid checkpoint execution metadata") from None
+    provider = identity["experiment_settings"]["provider"]
+    if (
+        "resolved_model_id" not in metadata
+        or execution.requested_model_id != identity["model_id"]
+        or execution.prompt_version != identity["prompt_version"]
+        or execution.response_schema_version != identity["response_schema_version"]
+        or execution.reasoning_effort != provider["reasoning_effort"]
+        or execution.max_output_tokens != provider["max_output_tokens"]
+        or metadata.get("requested_service_tier") != provider["service_tier"]
+        or metadata.get("store") is not provider["store"]
+    ):
+        raise ValueError("Inconsistent checkpoint execution metadata")
+    return execution.resolved_model_id
+
+
+def _validate_v3_completion(record: dict) -> None:
+    try:
+        TokenUsage(
+            input_tokens=record["input_tokens"],
+            output_tokens=record["output_tokens"],
+            cached_tokens=record["cached_tokens"],
+            cache_write_tokens=record["cache_write_tokens"],
+            reasoning_tokens=record["reasoning_tokens"],
+        )
+        cost = _decimal(record["estimated_cost_pln"])
+    except (KeyError, ValueError, TypeError, InvalidOperation):
+        raise ValueError("Invalid checkpoint usage or cost") from None
+    if (
+        not cost.is_finite()
+        or cost < 0
+        or record.get("schema_valid") is not True
+        or record.get("source_locations_valid") is not True
+        or record.get("adjudicated") is not False
+        or record.get("fabricated_data", False) is not None
+    ):
+        raise ValueError("Inconsistent checkpoint metadata")
 
 
 def prepare(state):
     """Preserve every planned run and every finding without assigning outcomes."""
+    if not isinstance(state, dict) or not isinstance(state.get("identity"), dict):
+        raise ValueError("Invalid checkpoint identity")
     identity = state["identity"]
-    if identity["checkpoint_version"] != 2:
+    version = identity.get("checkpoint_version")
+    if type(version) is not int or version not in (2, 3):
         raise ValueError("Unsupported checkpoint version")
-    repeats = identity["repeats"]
+    # Minimal legacy v2 review records have neither settings nor execution metadata.
+    has_settings = version == 3 or "experiment_settings" in identity
+    if has_settings:
+        _validate_settings(identity, version)
+    if not isinstance(state.get("records"), list) or not isinstance(
+        identity.get("split"), str
+    ):
+        raise ValueError("Invalid checkpoint structure")
+    repeats = identity.get("repeats")
     if type(repeats) is not int or repeats < 1:
         raise ValueError("Invalid repeats")
     cases = load_cases(identity["split"])
     digest = hashlib.sha256(
         json.dumps(cases, sort_keys=True, ensure_ascii=False).encode("utf-8")
     ).hexdigest()
-    if digest != identity["dataset_sha256"]:
+    if digest != identity.get("dataset_sha256"):
         raise ValueError("Dataset identity mismatch")
     contexts = {case["case_id"]: to_context(case) for case in cases}
     planned = [(case_id, n) for case_id in contexts for n in range(1, repeats + 1)]
     indexed = {}
     for record in state["records"]:
-        key = (record["case_id"], record["run"])
+        if not isinstance(record, dict) or not isinstance(record.get("case_id"), str):
+            raise ValueError("Invalid checkpoint record")
+        if version == 2 and _DETAILED_USAGE.intersection(record):
+            raise ValueError("Incompatible v2 checkpoint usage")
+        key = (record["case_id"], record.get("run"))
         if type(key[1]) is not int or key not in planned or key in indexed:
             raise ValueError("Unexpected or duplicate checkpoint record")
         indexed[key] = record
+    models = set()
     rows = []
     for case_id, run in planned:
         original = indexed.get((case_id, run))
@@ -49,11 +188,22 @@ def prepare(state):
             "findings": [],
         }
         if original is not None:
-            status = original["status"]
+            status = original.get("status")
             if status == "completed":
-                response = LLMAssessmentResponse.model_validate_json(
-                    json.dumps(original["response"])
-                )
+                if version == 3:
+                    _validate_v3_completion(original)
+                if has_settings:
+                    models.add(_resolved_model(original, identity))
+                    if len(models) > 1:
+                        raise ValueError("Provider-reported model changed")
+                elif "execution" in original:
+                    raise ValueError("Missing experiment settings")
+                try:
+                    response = LLMAssessmentResponse.model_validate_json(
+                        json.dumps(original.get("response"))
+                    )
+                except ValidationError:
+                    raise ValueError("Invalid checkpoint response") from None
                 validate_response_against_context(response, contexts[case_id])
                 row.update(
                     status="completed",
