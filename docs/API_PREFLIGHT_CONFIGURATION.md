@@ -1,6 +1,6 @@
 # AES API preflight configuration
 
-Updated: 2026-12-10. One authorized synthetic smoke test completed. Additional live dispatch is not approved.
+Configuration reviewed on 2026-12-10. One authorized synthetic M001 smoke call completed. No additional live dispatch is approved. Verify all assumptions again before requesting approval.
 
 ## Reviewed configuration
 
@@ -18,7 +18,7 @@ Updated: 2026-12-10. One authorized synthetic smoke test completed. Additional l
 - Effective budget conversion: PLN 5.50 / USD, an allowance rather than a market exchange rate.
 - Total software budget: PLN 100.
 - Cache-aware reservation: PLN 0.500280 per call.
-- Conservative allocation for 180 remaining calls: PLN 90.050400, excluding the historical smoke cost.
+- Planning estimate for 180 benchmark calls (60 development and 120 test) at these rates, PLN 90.050400. M001 is separate. This estimate does not establish available funds or authorize any calls.
 
 Sources (reviewed 2026-12-08):
 - https://developers.openai.com/api/docs/models/gpt-6.2-sol
@@ -26,21 +26,26 @@ Sources (reviewed 2026-12-08):
 - https://developers.openai.com/api/docs/guides/model-selection
 - https://nbp.pl/statystyka-i-sprawozdawczosc/kursy/tabela-a/ (2026-12-07: USD 4.0919 PLN)
 
-## Local non-secret configuration
+## Offline check
 
-PowerShell (do not set live approval or execute the smoke test yet):
+Run from the repository root without setting any live approval or credentials.
 
 ```powershell
-$env:AES_OPENAI_MODEL = "gpt-6.2-sol"
-$env:AES_INPUT_USD_PER_MILLION = "2"
-$env:AES_OUTPUT_USD_PER_MILLION = "10"
-$env:AES_CACHED_INPUT_USD_PER_MILLION = "0.10"
-$env:AES_CACHE_WRITE_USD_PER_MILLION = "2.50"
-$env:AES_USD_TO_PLN = "5.50"
 python -m scientific_benchmark.api_smoke
 ```
 
-This dry run does not validate account access or contact OpenAI. Keep API
+The default command prints a fixed dry-run summary. It does not check the
+environment, model, rates, ledger or prior attempt marker. M001 was a
+one-shot test. Never clear or bypass its marker. For a separate proposed
+experiment, first verify [benchmark prerequisites](../scientific_benchmark/README.md#readiness-and-remaining-prerequisites),
+final review and CI for the intended revision, the call limit, remaining
+shared budget and conservative maximum cost.
+Obtain explicit owner approval for that scope and cost.
+
+The historical smoke configuration uses `AES_OPENAI_MODEL`, `AES_USD_TO_PLN`,
+`AES_INPUT_USD_PER_MILLION`, `AES_OUTPUT_USD_PER_MILLION`,
+`AES_CACHED_INPUT_USD_PER_MILLION` and `AES_CACHE_WRITE_USD_PER_MILLION`.
+These settings are unnecessary for the dry run. Keep API
 credentials out of Git, shell history, chat, logs and CI. Before a live test,
 confirm model access and billing in the API project, recheck prices, use a
 dedicated project key, and confirm the remaining review gates. Do not delete

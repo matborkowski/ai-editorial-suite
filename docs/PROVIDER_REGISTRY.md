@@ -47,6 +47,8 @@ This registry does not establish legal compliance, provider security, source
 document classification, user consent, or safe processing of confidential
 manuscripts. It is one technical control in a larger authorization boundary.
 
-Real external calls remain disabled until a provider adapter, budget controls,
-application-level trusted configuration, output validation and offline tests
-are complete.
+The [external methodology service](../src/editorial_pipeline/screening/external_methodology.py)
+checks the exact provider, model and synthetic classification before budget
+reservation and dispatch. The [OpenAI adapter](OPENAI_PROVIDER.md) completed
+one authorized M001 smoke call. This grants no continuing permission.
+Further dispatch requires fresh owner approval and [preflight checks](API_PREFLIGHT_CONFIGURATION.md).

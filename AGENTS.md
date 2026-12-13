@@ -13,8 +13,9 @@ the domain expert and final decision-maker.
 
 Owner review may establish domain acceptance of a change.
 It does not constitute independent scientific validation.
-Preserve existing requirements for independent review and
-validation, even when additional reviewers are unavailable.
+Preserve independent reference review and scientific validation for
+formal independent evaluation, even when additional reviewers are
+unavailable. Section 6 defines the approved exploratory pathway.
 
 The current MVP includes deterministic DOCX screening, structured
 findings, evidence verification, an optional local UI, offline
@@ -216,18 +217,35 @@ model accuracy.
 
 ### Scientific benchmark
 
-Follow `scientific_benchmark/README.md` and
-`scientific_benchmark/REVIEW.md`.
+Follow `scientific_benchmark/README.md`, `scientific_benchmark/REVIEW.md`
+and the [validation protocol](docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md).
+
+On 2026-12-13 the owner approved Variant B. Single-expert exploratory
+evaluation may precede independent reference review and scientific
+validation. Technical verification alone cannot establish reference
+quality or scientific performance.
+
+- Require the owner's scientific review of every reference and the
+  protocol's intra-reviewer consistency assessment. Reassess selected
+  cases at least seven days later without access to earlier decisions.
+- Document and resolve all discrepancies before freezing the dataset.
+- Obtain the owner's decision on scoring incomplete assessed-source
+  coverage before the experiment. Do not infer this rule from M08.
+- Freeze the benchmark, scoring rules and experimental configuration
+  before test execution.
+- Label all exploratory results **single-expert exploratory evaluation**.
+  This methodological approval authorizes no live API calls.
+
+For both exploratory and independent evaluation, apply these safeguards.
 
 - Keep development and test splits separate.
 - Never analyze test-set reference answers during prompt
   development or optimization.
 - Never tune prompts, model selection, generation settings or
   evaluation criteria using the test split.
-- Never include reference labels, `ground_truth.json`,
+- Never include reference labels, `scientific_benchmark/ground_truth.json`,
   adjudication notes or expected answers in provider requests.
 - Never modify cases, labels or scoring rules to improve results.
-- Preserve independent reference-review requirements.
 - Freeze and version the holdout before formal evaluation.
 - Document prior exposure to test cases and limitations of blinding.
 - Preserve original findings during human adjudication.
@@ -246,8 +264,10 @@ schemas, generation settings, cache policy and pricing assumptions.
 Owner-only adjudication must be identified as single-expert review.
 It cannot satisfy an independent validation requirement.
 
-Do not claim independently validated scientific performance until
-the documented validation requirements have been fulfilled.
+Require independent review of all references before formal independent
+scoring. Do not claim independently validated scientific performance
+until both independent reference review and independent scientific
+validation meet all documented requirements.
 
 ## 7. Privacy and security
 

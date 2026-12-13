@@ -1,14 +1,13 @@
 # AI Editorial Suite — LLM Integration Design
 
 **Version:** 0.4.0
-**Status:** Experimental synthetic API smoke completed; CR-02 budget controls implemented and locally tested
-**Date:** 2026-12-10
-**Target branch:** `feature/openai-integration`
-**Verified pre-review baseline:** `df40c32`
+**Design date** 2026-12-10
+
+**Implementation baseline** [4b5de0f](../README.md#verification-baseline) on `feature/openai-integration`
 
 ## 1. Purpose
 
-This document defines the proposed architecture for introducing language-model assessments into the existing deterministic screening pipeline.
+This document describes the optional methodology integration and the safeguards required for any further use.
 
 The first target is **Methodology Assessment**. The integration must preserve the current human-in-the-loop model, source traceability, default-deny processing policy and deterministic test suite.
 
@@ -116,7 +115,7 @@ The selected context and its block identifiers should be testable independently 
 
 ## 6. Provider abstraction
 
-Introduce a provider-neutral interface, for example `LLMProvider`, with a method that accepts a structured assessment request and returns a structured response.
+The provider-neutral `LLMProvider` interface accepts a structured assessment request and returns a structured response. The external service also requires execution metadata and token usage for settlement.
 
 Responsibilities must remain separated:
 
@@ -132,7 +131,7 @@ A deterministic fake provider is integrated for offline tests and built-in demon
 
 ## 7. Structured assessment response
 
-The first LLM module should return one methodology assessment, not an unrestricted editorial report.
+The LLM module returns one structured methodology assessment.
 
 The logical response fields are:
 
@@ -152,7 +151,7 @@ Each finding should contain:
 - `recommended_action`.
 - `finding_kind`: `observed_issue` (default; requires a reference within an assessed block) or `missing_information` (may omit a specific reference when an assessed source area is identified).
 
-Prompt version `methodology-v3`, response schema `methodology-response-v3`. Responses are bounded to 64 findings, 16 references per finding, 1024 assessed identifiers, 64 limitations and 256 KiB serialized output. An incomplete no-issues response is downgraded to `INSUFFICIENT_INFORMATION`.
+Prompt version `methodology-v3`, response schema `methodology-response-v3`. Responses are bounded to 64 findings, 16 references per finding, 1,024 assessed identifiers, 64 limitations and 256 KiB serialized output. When building the screening report, `ScreeningPipeline` downgrades a no-issues response with incomplete source coverage to `INSUFFICIENT_INFORMATION`. The scientific runner preserves the original response status from the service.
 
 The application, not the model, should generate unique finding identifiers. The model must not set evidence verification statuses or claim that evidence is verified.
 
@@ -195,7 +194,29 @@ The adapter captures input, output, cached input, cache-write and reasoning toke
 
 The budget controller reserves conservatively, records actual usage separately and persists dispatch intent before external transfer. Only one active dispatch is permitted per shared ledger. Unresolved dispatches, uncertain costs and overruns block further reservations.
 
-Historical records are preserved during additive SQLite migration. Benchmark checkpoint version 3 binds pricing and cache policy to the experiment identity.
+Historical records are preserved during additive SQLite migration. See [budget control](API_BUDGET_CONTROL.md) for reservation and settlement rules. The updated cache configuration and billing estimates have offline verification only.
+
+### 9.2. Scientific benchmark provenance
+
+The [runner](../scientific_benchmark/benchmark_runner.py) writes v3 checkpoints.
+Adjudication reads compatible v2 and v3 records. It verifies case identity,
+checks execution settings and rejects mixed reported model IDs, including
+a known ID mixed with null. All-null IDs leave the model snapshot unknown.
+The [offline workflow](../scientific_benchmark/README.md#offline-adjudication-workflow)
+documents legacy limits and the separation between review and resumption.
+
+Evaluator v0.4 distinguishes technical status, original assessment status and
+adjudicated target outcome. The [approved M08 rules](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md)
+exclude unresolved negative outcomes from conditional specificity. They
+retain positive misses in recall and count actual false alarms even in an
+inconclusive assessment.
+
+The [owner's decision of 2026-12-13](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b)
+permits single-expert exploratory evaluation under the protocol before
+independent review. It grants no live API authorization. Before the
+experiment, the owner must decide how incomplete assessed-source coverage
+affects benchmark scoring. The screening report adjustment in Section 7
+and the approved M08 rules do not settle that question.
 
 ## 10. Error handling
 
@@ -235,11 +256,10 @@ Offline tests verify these technical contracts with a predefined provider. The g
 3. Implemented: offline methodology integration, output guard and combined evidence verification.
 4. Implemented: provenance, coverage-aware statuses, finding types and sanitized partial outcomes.
 5. Implemented: technical benchmark and isolated built-in Streamlit simulation.
-6. Implemented offline: trusted-configuration registry, synthetic-only external service, budget gate, OpenAI adapter and one-shot smoke entry point.
-7. Implemented offline: versioned scientific checkpoint identity and human-adjudication bridge.
-8. Completed: one explicitly authorized synthetic smoke test demonstrating model access and structured output.
-9. Implemented and locally tested: CR-02 cost accounting, persistent dispatch protection and cache-aware reporting.
-10. Pending: final CI, live billing reconciliation, independent scientific evaluation and production controls.
+6. Implemented the registry, external service, budget controls and OpenAI adapter for authorized synthetic data.
+7. Completed one authorized M001 smoke call demonstrating model access and structured output.
+8. Tested cache-aware accounting, dispatch safeguards, checkpoint compatibility, adjudication and evaluator v0.4 offline.
+9. Pending work includes reference review, holdout freezing, authorized experiments, live billing verification, independent scientific validation and production controls.
 
 ## 13. Explicit limitations
 

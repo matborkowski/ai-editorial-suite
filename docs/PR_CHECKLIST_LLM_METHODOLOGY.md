@@ -1,10 +1,10 @@
 # Pull Request Checklist — Deterministic MVP and LLM Methodology Foundation
 
-Pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06. Checked items describe the implemented and tested baseline, not a production approval.
+Historical checklist for [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966) on 2026-12-06. Checkboxes describe that revision only. Use the [current baseline](../README.md#verification-baseline) and [scientific benchmark prerequisites](../scientific_benchmark/README.md#readiness-and-remaining-prerequisites) for subsequent reviews.
 
 ## Implemented foundation
 
-- [x] Deterministic screening remains available and no real provider or external model call is integrated.
+- [x] At this baseline, deterministic screening was available and no real provider was integrated.
 - [x] Authorization is evaluated before document ingestion; retired pipeline steps are disabled.
 - [x] DOCX archive limits, strict immutable journal configuration and hierarchical section handling are implemented.
 - [x] Methodology context is built from explicitly selected blocks; full text is not implicitly passed.
@@ -35,4 +35,4 @@ Pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suit
 - [ ] Scientific benchmark with independent reference annotations and documented performance.
 - [ ] Organizational approval before any confidential processing or real-provider deployment.
 
-Code review CR-001–CR-006 addressed in code and documentation; regression and UI verification of the corrections is pending. No confidential manuscript processing is authorized by completing this checklist. See [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).
+The historical review covered CR-001–CR-006. The later OpenAI integration includes a single authorized M001 smoke call. No further live execution or confidential manuscript processing is authorized. See the [privacy policy](PRIVACY_POLICY.md) and [LLM integration design](LLM_INTEGRATION_DESIGN.md).

@@ -6,9 +6,54 @@
 - test_cases.json: 40 cases (20 observed issues, 10 missing-information cases, 10 no-issue controls).
 - ground_truth.json: separate draft reference labels and rationales. Never include these in provider requests.
 
-Each case contains one local source block. IDs are local to a case. Input fields are a benchmark fixture format, not a confirmed AES request schema. No-issue is a benchmark label, not a provider finding type. The reference label concerns the target methodological issue, not completeness of an entire manuscript. Source-block IDs for missing information designate the relevant assessed area, not evidence that an unreported procedure was omitted.
+Each case contains one local source block. Block IDs are local to a case.
+The runner converts the fixture into an assessment context and validates
+the request. The reference concerns the target methodological issue.
+`no_issue` is a reference label. Missing-information pointers identify the
+assessed area and cannot establish that a procedure was omitted.
 
-Before scoring: independently review all reference labels, adjudicate ambiguous cases and additional valid findings, verify the adapted fixtures and freeze/version the holdout. Do not tune prompts on the holdout. Single-block excerpts do not test long-document coverage, cross-block references, or full manuscript assessment. All human_verified flags are false. One authorized M001 smoke call has been completed; the full benchmark has not been executed.
+## Readiness and remaining prerequisites
+
+| Stage | Status on 2026-12-13 |
+|---|---|
+| Technical verification | Offline tests at `4b5de0f` cover mocked dispatch, v3 checkpoint creation, v2/v3 review and evaluator v0.4. |
+| Synthetic smoke | One authorized M001 call on 2026-12-10 demonstrated access and structured output. It is separate from the benchmark. |
+| Single-expert reference review | The owner's review of all 60 cases and the consistency assessment are pending. |
+| Single-expert exploratory evaluation | Variant B is approved. Freezing, execution, response adjudication and scoring are pending. |
+| Independent scientific validation | Independent reference review and scientific validation are pending. |
+
+On 2026-12-13 the owner approved [Variant B](../docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b).
+Exploratory scoring may precede independent reference review and scientific
+validation under the following conditions. The runner and evaluator cannot
+certify that reviewers have met these [requirements](../AGENTS.md).
+
+1. Document prior exposure. The owner must review every case, adapted input,
+   label, evidence location and rationale. Decide reassessment coverage and
+   selection (M01–M02). Reassess selected cases at least seven days after
+   their first assessment without access to earlier decisions.
+2. Document and resolve every discrepancy before freezing the dataset.
+   Decide how to handle exclusions and replacements (M03–M04). Follow
+   the protocol's SHA-256 manifest and review completion requirements.
+3. Specify outcomes, uncertainty reporting and whether thresholds are needed
+   (M05–M07, M09). M08 is approved. Before the experiment, obtain the
+   owner's decision on scoring incomplete assessed-source coverage.
+   Freeze the benchmark, scoring rules and experimental configuration
+   before test execution. Never tune on the test split.
+4. Verify final review and CI for the experiment revision, the
+   [preflight requirements](../docs/API_PREFLIGHT_CONFIGURATION.md),
+   shared budget, limits and maximum cost. Obtain fresh owner approval for
+   each paid experiment. No further live execution is currently authorized.
+
+After execution, adjudicate each finding against the excerpt and reference.
+Identify owner-only adjudication as single-expert review. Label every
+exploratory result **single-expert exploratory evaluation**.
+
+For formal independent scoring, first obtain independent review of all
+references and verify the frozen holdout. Claims of independently validated
+scientific performance require both independent reference review and
+independent scientific validation. Exploratory results cannot replace either.
+
+Single-block excerpts do not test long-document coverage, cross-block references or full manuscript assessment.
 
 AI-assisted scientific review: all 60 excerpts inspected; nine flagged and revised (M007, M012, M028, M031, M037, M038, M039, M040, M057). No labels or splits changed. Independent human review remains pending. Score target-issue detection separately from classification and additional valid findings; missing-information claims apply only to supplied material. Invalid provider outputs must be counted separately and not silently excluded. No API calls were used for this fixture-review stage. Do not treat the current holdout as independently blinded to its designers.
 
@@ -62,28 +107,59 @@ runs. Under [M08](../docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md),
   repetitions of a fully completed case. Zero denominators yield null.
 
 From the repository root, check the evaluator and print an offline template report.
+By default the CLI loads the combined reference file before filtering by split.
+For isolated development work, use `--truth` with a separate development-only
+reference file. Never inspect test answers during development.
 
 ```powershell
 python -m pytest -q tests/test_scientific_evaluation.py
 python -m scientific_benchmark.evaluation --split development --records scientific_benchmark/development_records_template.json --repeats 3
 ```
 
-The template produces an unexecuted-run report, not a scientific result. Metrics with zero denominators are null. Target metrics exclude valid additional findings; strict target metrics penalize wrong classes as FP and FN. End-to-end recall treats unusable positive runs as missed; clean-negative rate counts unusable negative runs as not successful. Conditional metrics are reported separately. Repeat agreement measures target outcome agreement on fully completed cases, not textual agreement or correctness. Repetitions are correlated observations, not independent samples. No confidence intervals, automatic pass/fail decision, semantic source validation or independently validated model performance. Cache-aware cost tracking and the structured checkpoint adapter are implemented and locally tested. Reference labels remain unverified. Keep the benchmark outside production prompts. The standalone M001 smoke incurred an original estimated cost of PLN 0.047751. Detailed historical cache usage is unavailable.
+The template represents unexecuted runs. It checks report construction only.
+Strict metrics penalize an incorrect classification as both FP and FN.
+Repeated assessments are correlated. The evaluator supplies no confidence
+intervals, performance threshold or semantic evidence verification.
+It reports the number of human-verified references without enforcing a
+review gate. Keep reference answers out of provider requests.
 
 ## AES integration draft v0.6
 
-The benchmark and tests are included in the repository. Case and reference JSON files are unchanged from v0.3. Evaluator v0.4 changes inconclusive assessment handling without changing the reference classes or checkpoint format.
+The benchmark draft, checkpoint format and evaluator have separate versions.
+Evaluator v0.4 changes inconclusive assessment handling without changing the
+reference classes or checkpoint format.
 
 From the repository root:
 
 ```powershell
 python -m scientific_benchmark.benchmark_runner --split development
 python -m scientific_benchmark.benchmark_runner --split test
-python -m pytest -q tests/test_scientific_evaluation.py tests/test_scientific_benchmark_runner.py
-python -m ruff check .
+python -m pytest -q tests/test_scientific_evaluation.py tests/test_scientific_adjudication.py tests/test_scientific_benchmark_runner.py
+python -m ruff check src tests examples scientific_benchmark main_editorial.py streamlit_app.py ui_checks
 ```
 
-The CLI is dry-run only. The Python `run()` function requires an explicitly supplied ExternalMethodologyService, authorized synthetic API request, journal configuration, split, checkpoint path and positive call limit. The service alone owns reservations and billing. Use one persistent ledger and a private checkpoint directory outside the repository. Checkpoints include structured responses for human adjudication, not raw SDK responses. Unknown or unsuccessful runs stop execution and prevent automatic resumption; do not delete the checkpoint or ledger to bypass reconciliation. Checkpoint v3 fingerprints requested generation settings, cache policy, cache pricing, budget parameters and ledger path; incompatible checkpoints cannot resume. Provider-reported model changes stop execution after detection. Reported model IDs are not independently verified snapshots. The separate one-shot smoke entry point is limited to M001 and defaults to dry-run. No full benchmark live CLI is supplied. Completed records include input, output, cached input, cache-write and reasoning token counts, with unavailable details recorded as null. Costs are local estimates rather than provider invoice amounts. Successful records require human adjudication. Independent validation and preflight safety review remain mandatory.
+The [runner CLI](benchmark_runner.py) only plans runs. Three repetitions
+give 60 planned development calls and 120 planned test calls. Programmatic `run()`
+requires an explicitly supplied `ExternalMethodologyService`, authorized
+synthetic API request, journal configuration, split, checkpoint path and
+positive call limit. The service owns [reservations and settlement](../docs/API_BUDGET_CONTROL.md).
+Use one persistent ledger and a private checkpoint directory outside Git.
+
+The runner writes v3. Resume requires exact identity agreement, including
+split, repetitions, model, prompt and schema versions, journal digest, dataset
+digest, provider settings, budget, prices and ledger path digest. The case
+digest covers serialized case data only. It cannot replace the freeze
+manifest of exact file bytes, including references. Unresolved attempts
+or model drift block automatic continuation. Never clear the checkpoint,
+ledger or attempt marker to bypass reconciliation.
+
+Completed records preserve structured responses, execution provenance,
+estimated cost and usage. Unknown cache and reasoning counts remain null.
+The runner records the original service response. The separate
+`ScreeningPipeline` report adjustment for incomplete source coverage
+does not run here. Verify assessed coverage during human review. The
+screening adjustment does not determine the benchmark scoring rule for
+incomplete coverage. This decision remains open before the experiment.
 
 
 ## Offline adjudication workflow
@@ -104,16 +180,19 @@ without settings or execution metadata cannot establish model consistency.
 These checks do not authenticate checkpoints or reconstruct billing.
 
 Use private files outside the repository. The following commands assume an
-existing development checkpoint with three repetitions; they make no API calls.
+existing development checkpoint with three repetitions. They make no API calls.
+Use a fresh report path because the evaluator can overwrite its output.
+Run the scoring command only after meeting the [prerequisites for the selected evaluation](#readiness-and-remaining-prerequisites).
 
 ```powershell
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/adjudication.json"
-# Review the draft against the excerpt and reference; save as reviewed.json.
+# Review against the excerpt and reference. Save the decisions as reviewed.json.
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/final.json" --reviewed "$HOME/.aes-private/reviewed.json"
 python -m scientific_benchmark.evaluation --split development --repeats 3 --records "$HOME/.aes-private/final.json" --output "$HOME/.aes-private/report.json"
 ```
 
-The draft preserves findings and planned runs. Assign an outcome to each
+The draft preserves findings, planned runs and the original assessment status.
+Finalization rejects an edited or missing status. Assign an outcome to each
 finding, explicitly assess fabrication, and set adjudicated=true after
 review. Unresolved attempts require explicit provider_error or invalid_output
 disposition; reconcile billing separately. Never silently treat them as

@@ -35,9 +35,9 @@ Do not commit API keys, real manuscript text, or request/response payloads.
 
 ## Invocation boundary
 
-The adapter itself is not an authorization boundary. It must only be invoked
-through an application service that performs all of the following immediately
-before dispatch:
+All live assessments must use [ExternalMethodologyService](../src/editorial_pipeline/screening/external_methodology.py).
+The adapter alone cannot authorize a transfer. The service performs the
+following checks before dispatch.
 
 1. Revalidates the processing request and journal policy.
 2. Checks the deployment-controlled `ProviderRegistry` for the exact provider
@@ -53,9 +53,11 @@ or bypass that service.
 ## Response handling
 
 A successful HTTP request is not sufficient. The response must have completed
-status and a non-null parsed Pydantic object. The application must then perform
-context-bound block/offset validation, output-guard checks, evidence
-verification and provenance assignment.
+status and a non-null parsed Pydantic object. The service settles known usage
+before applying the output guard and validating source locations.
+`ScreeningPipeline` also verifies evidence and builds report provenance.
+The [scientific runner](../scientific_benchmark/README.md) checkpoints the
+structured service response and execution metadata for human adjudication.
 
 Refusals, incomplete outputs, API failures and invalid structured responses
 must result in a sanitized failure. Do not retry automatically until request

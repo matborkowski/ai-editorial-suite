@@ -48,7 +48,7 @@ The API and local policy decisions alone do not create an AI connection. Program
 - DOCX preflight uses one bounded snapshot: 25 MiB input, 100 MiB total declared uncompressed size, 32 MiB per archive member, 2,048 members. Duplicate member names, encrypted members and unsupported compression are rejected.
 - Abstract and keyword metadata cannot reopen front matter after a recognized body or unknown structural heading. Unknown or ambiguous structural sections are left unassigned; methodology context selection includes only explicitly allowed sections and excludes unknown blocks.
 - The provider-neutral schema rejects unexpected response fields and validates source IDs and offsets against the supplied context. The fake provider makes no network requests.
-- The optional methodology invocation boundary re-evaluates policy and allows only declared synthetic DEMO material and the exact built-in fake provider, regardless of permissive API or local flags.
+- The offline simulation boundary re-evaluates policy and allows only declared synthetic DEMO material and the exact built-in fake provider, regardless of permissive API or local flags.
 - Versioned bounded request and response schemas, assessed-block checks, application-assigned provenance and sanitized partial failure codes are implemented. The output guard rejects contiguous overlap of at least 80 normalized alphanumeric characters, but cannot prevent all source reproduction or leakage.
 
 The separate external methodology service also enforces exact provider/model approval, explicit synthetic API authorization and persistent budget reservation before transfer. The fixed M001 smoke entry point requires explicit local approval, rejects CI execution, disables automatic retries and saves a durable attempt marker. It defaults to dry-run. One authorized fixed synthetic M001 call was completed on 2026-12-10. No real manuscript was transferred. Additional live calls remain unauthorized.
@@ -122,11 +122,11 @@ Local execution alone does not guarantee confidentiality. Dependency auditing re
 
 ## 10. Verification baseline
 
-At commit [b553e33](https://github.com/matborkowski/ai-editorial-suite/commit/b553e339658bb5217ac49d395deb0a8918e4a6c8), [PR CI run 47169981202](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202) passed all six jobs on 2026-12-03: 608 regression tests, Ruff lint and formatting, 97.46% combined statement/branch coverage in the scoped quality job (95% threshold), and no known vulnerabilities reported by pip-audit for the resolved MVP dependencies on Linux/Python 3.11. The policy matrix covers 192 combinations; further tests cover authorization enforcement, configuration validation, extraction limits and sanitized errors.
-
-These tests evaluate implemented behavior, not organizational permissions, legal compliance, production isolation, or scientific assessment accuracy.
-
-Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
+See the [revision-specific verification baseline](../README.md#verification-baseline)
+and [CI workflow](../.github/workflows/mvp-tests.yml). Offline tests cover
+policy enforcement, configuration validation, extraction limits, sanitized
+errors and synthetic provider paths. They cannot establish organizational
+permissions, legal compliance, production isolation or scientific accuracy.
 
 ## 11. Responsibility
 

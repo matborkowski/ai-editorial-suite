@@ -2,10 +2,9 @@
 
 ## Purpose
 
-The budget controller provides a persistent, transactional application-level
-spending gate for external LLM requests. It is designed for the AES MVP budget
-of PLN 100, but the limit and pricing must be supplied by deployment
-configuration.
+The budget controller enforces a transactional application-level spending limit.
+The [preflight configuration](API_PREFLIGHT_CONFIGURATION.md) records the
+reviewed planning assumptions. Deployment configuration supplies the limit and prices.
 
 ## Behavior
 
@@ -16,7 +15,11 @@ configuration.
   USD/PLN conversion.
 - Reconciles reservations against provider-reported input, output,
   cached input and cache-write token usage.
-- Uses conservative pricing when detailed cache usage is unavailable.
+- Prices known cache reads and writes at their configured rates when cache
+  pricing is enabled. For remaining input tokens, it uses the highest of the
+  standard rate and the rates for cache categories with unknown counts.
+  Unknown usage remains null. Both cache prices must be configured
+  together. Without them, reported nonzero cache usage cannot be priced.
 - Records reasoning tokens without charging them twice.
 - Persists dispatch intent before external transfer.
 - Permits only one active dispatch per shared ledger.

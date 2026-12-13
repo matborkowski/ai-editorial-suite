@@ -27,7 +27,7 @@ The existing requirements.txt also lists legacy optional dependencies; they are 
 
 ## Continuous integration
 
-The MVP tests workflow runs on pushes and pull requests using Windows and Ubuntu with Python 3.11 and 3.14. Each matrix test job installs only `requirements-mvp.txt`, runs the regression suite and executes the synthetic demonstration. Separate quality and dependency-audit jobs enforce the additional checks below. No API credentials are required. Dependency installation requires network access; the tests and demonstration do not call external model APIs.
+The [MVP workflow](.github/workflows/mvp-tests.yml) runs regression tests, the deterministic demo, the offline methodology simulation and both scientific benchmark plans on Windows and Ubuntu with Python 3.11 and 3.14. Separate jobs cover quality, UI smoke tests and dependency audits. These checks require no model credentials. Dependency installation and audits require network access.
 
 ### Development quality checks
 
@@ -36,15 +36,15 @@ Install the development tools separately from the supported MVP dependencies:
 ```powershell
 python -m pip install -r requirements-dev.txt
 python -m ruff check src tests examples scientific_benchmark main_editorial.py streamlit_app.py ui_checks
-python -m ruff format --check src tests examples main_editorial.py streamlit_app.py ui_checks
+python -m ruff format --check src tests examples scientific_benchmark main_editorial.py streamlit_app.py ui_checks
 python -m pytest -q --cov --cov-report=term-missing
 ```
 
-Ruff targets Python 3.11 and uses an 88-character line length. CI blocks on Ruff lint (E4, E7, E9, F and I) and formatting differences. The [verified baseline at b553e33](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202) passed all six CI jobs: 608 tests, 50 files formatted, 97.46% combined statement/branch coverage, and no known vulnerabilities reported by the scoped dependency audit. The retired standalone reviewer store, old models and old DOCX parser are outside the lint and coverage scope. Disabled pipeline steps remain in scope. Coverage includes branch coverage for supported source, CLI and example code, with a 95% minimum combined statement/branch coverage threshold (initial measured baseline: 97.5% on Linux/Python 3.11). Ruff is pinned to the baseline version for consistent formatting.
+[pyproject.toml](pyproject.toml) defines Ruff's Python 3.11 target, 88-character line length and the 95% combined statement and branch coverage gate. Coverage includes supported source, the CLI, examples and the scientific benchmark. CI audits the resolved MVP dependencies on Linux with Python 3.11 and the UI dependencies with Python 3.14. These audits cover the resolved environments only.
 
-A separate CI job uses pip-audit to check the resolved MVP dependency set for known vulnerabilities. It requires network access and fails on audit errors or known vulnerabilities. This audit resolves the requirements on Linux/Python 3.11; it is not a lockfile, a cross-platform audit or a complete security assessment. No manuscript data is used for these checks.
+### Verification baseline
 
-Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
+At `4b5de0f`, local Windows checks on Python 3.14.10 passed 1,117 regression tests, three subtests, four UI smoke tests and both Ruff checks. Combined coverage reached 96.54%. The owner reported success for GitHub Actions run #204. These results concern software behavior only.
 
 ## Journal profile
 
@@ -57,12 +57,14 @@ Journal profiles are immutable after validation, reject unknown fields, and requ
 ```powershell
 python -m examples.demo_deterministic
 python -m examples.benchmark_methodology
-python main_editorial.py --path samples/synthetic.docx --classification synthetic
+python -m examples.evaluate_benchmark
+python -m examples.generate_benchmark
+python main_editorial.py --path samples/benchmark/04_table_figure_errors.docx --classification synthetic
 ```
 
 The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI uses an allowlisted aggregate summary (`to_summary()`), not the internal report, and does not persist reports. Extracted manuscript data is excluded from default ingestion-result serialization, but internal reports may still contain sensitive text. Do not serialize the entire pipeline result for a UI or export; the aggregate summary is the intended default presentation boundary. Deterministic reports identify the rules version and canonical journal-profile SHA-256 digest. No API credentials are required.
 
-The demonstration generates its own synthetic document. The second command assumes a synthetic file already exists at the indicated path.
+The demo and [deterministic regression](docs/SYNTHETIC_BENCHMARK.md) generate temporary documents. The offline methodology simulation checks eight predefined scenarios. The last two commands generate six local synthetic files and screen one of them. Skip generation if the files already exist. The generator refuses to overwrite them.
 
 ## Local UI (synthetic documents only)
 
@@ -103,19 +105,26 @@ python -m scientific_benchmark.benchmark_runner --split development
 python -m scientific_benchmark.benchmark_runner --split test
 ```
 
-These commands make zero API calls. Do not enable live execution until final
-review, CI, account/model access and pricing have been confirmed. See
-[API preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md),
-[budget controls](docs/API_BUDGET_CONTROL.md) and
-[scientific benchmark](scientific_benchmark/README.md).
-The benchmark has 60 synthetic excerpts and requires human adjudication;
-no scientific accuracy results are claimed.
+These commands make zero API calls. The benchmark CLI prints plans only.
+The [preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md) records the historical M001 result. Explicit cache options and [cache-aware accounting](docs/API_BUDGET_CONTROL.md) have offline tests only. Further paid calls require a fresh review and explicit owner approval of scope and estimated cost.
 
-CR-02 local verification at `a04f68b` (2026-12-10): 1036 regression tests, four UI tests and Ruff passed. Local verification at `016439d` confirmed 1036 regression tests, four UI tests, 95.96% combined coverage and zero reported warnings. Final CI verification remains pending.
+## Scientific benchmark readiness
 
-Local preflight baseline at `b131a98` (2026-12-08): 934 tests passed,
-95.76% combined coverage; subsequent formatting and ignore-rule changes
-require final CI verification.
+The [scientific benchmark](scientific_benchmark/README.md) contains 20 development and 40 test excerpts. The offline integration tests cover a mocked provider, v3 checkpoint creation, human review records and evaluator v0.4. Adjudication can also read compatible v2 checkpoints. Evaluator v0.4 preserves the original assessment status and distinguishes inconclusive outcomes from clean negatives and technical failures.
+
+Technical checks and the M001 smoke call establish no scientific performance.
+On 2026-12-13 the owner approved [Variant B](docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b).
+After complete owner reference review, reassessment and reconciliation,
+exploratory scoring may precede independent review. The owner must decide
+how incomplete assessed-source coverage affects scoring before the
+experiment. Follow the [benchmark prerequisites](scientific_benchmark/README.md#readiness-and-remaining-prerequisites)
+and freeze the benchmark, scoring rules and experimental
+configuration before test execution.
+
+Label results **single-expert exploratory evaluation**. Independent reference
+review and independent scientific validation remain necessary for any claim
+of independently validated performance. Reference review, evaluation and
+validation are pending. Variant B grants no live API authorization.
 
 ## Limitations and next steps
 

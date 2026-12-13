@@ -1,16 +1,21 @@
 # Scientific Benchmark – Single-Expert Validation Protocol v1.0
 
-**Status** — Proposed for owner review. This document records no completed validation or model results.
+**Status** — The owner approved Variant B and the M08 rules. Reference review, experimental evaluation and independent validation remain pending.
 
 ## 1. Purpose and scope
 
-This offline protocol assesses whether the synthetic methodology benchmark can support experimental evaluation of the AES MVP. Three activities have separate outcomes.
+### Owner decision of 2026-12-13 (Variant B)
 
-- **Single-expert reference review** establishes the owner's judgment of case and annotation quality.
-- **Model response adjudication** assesses each original model finding against the excerpt and reference after execution. Owner-only adjudication is single-expert review.
-- **Independent scientific validation** requires independent review of the references and scientific evaluation. Neither owner activity satisfies this requirement.
+The owner permits single-expert exploratory scoring before independent reference review and scientific validation. The owner must review every scientific reference and assess intra-reviewer consistency under Section 9. Reassess selected cases at least seven days after the first assessment without access to earlier decisions. Document and resolve all discrepancies before freezing the dataset. Freeze the benchmark, scoring rules and experimental configuration before test execution. Label all results **single-expert exploratory evaluation**. Claims of independently validated scientific performance require both independent reference review and independent scientific validation. This decision authorizes no live API calls.
 
-The [benchmark prerequisites](../scientific_benchmark/README.md) remain in force, including independent reference review before scoring. This protocol authorizes no API calls or deployment.
+### Scope of each activity
+
+- **Technical verification** checks software behavior using synthetic fixtures, mocked providers and offline tests. The separate M001 smoke call demonstrated access and structured output only.
+- **Single-expert reference review** assesses the scientific quality of all cases, labels, evidence and rationales before exploratory evaluation.
+- **Single-expert exploratory evaluation** measures model behavior against the reviewed references. After execution the owner adjudicates each original finding against the excerpt and reference. Identify this adjudication as single-expert review.
+- **Independent scientific validation** requires independent review of all references before formal independent scoring and independent scientific evaluation. Owner review, reassessment and exploratory results cannot fulfill these requirements.
+
+Follow the [benchmark prerequisites](../scientific_benchmark/README.md#readiness-and-remaining-prerequisites) for the applicable evaluation. All privacy, security, budget and authorization controls remain in force. This protocol grants no deployment approval.
 
 ## 2. Benchmark structure
 
@@ -64,11 +69,17 @@ Compare the class, rationale, evidence and disposition. Log every discrepancy, b
 
 ## 10. Development and test separation
 
-Use development cases for refinement. Keep test reference review separate from development and optimization. Never use test cases or results to tune prompts, model selection, generation settings or evaluation criteria. Never send reference labels, `ground_truth.json`, expected answers or reviewer notes to a provider.
+Use development cases for refinement. Keep test reference review separate from development and optimization. Never use test cases or results to tune prompts, model selection, generation settings or evaluation criteria. Never send reference labels, `scientific_benchmark/ground_truth.json`, expected answers or reviewer notes to a provider.
 
 ## 11. Dataset freezing and SHA-256 integrity verification
 
-After reconciliation, assign a dataset version and record the freeze date, code revision, protocol version, split membership and final counts. Compute SHA-256 over the exact bytes of `development_cases.json`, `test_cases.json` and `ground_truth.json` separately. Store each path and digest in a protected, versioned manifest.
+After reconciliation, assign a dataset version and record the freeze date, code revision, protocol version, split membership and final counts. Compute SHA-256 over the exact bytes of each file separately. Store each repository-relative path and digest in a protected, versioned manifest.
+
+- `scientific_benchmark/development_cases.json`
+- `scientific_benchmark/test_cases.json`
+- `scientific_benchmark/ground_truth.json`
+
+Before test execution, link the frozen benchmark to the fixed scoring rules and experimental configuration. Record the evaluator and code versions, model, prompt, schema, generation settings, repetitions, cache policy and pricing assumptions.
 
 Before evaluation, recompute every digest and verify membership against the manifest. Stop on any mismatch and document the investigation. Preserve the frozen version. Review and version any subsequent correction before reuse. A runner checkpoint digest of serialized cases cannot verify the reference file.
 
@@ -108,5 +119,6 @@ Single-expert review cannot establish inter-reviewer agreement. Synthetic single
 - Before reassessment, specify coverage and selection of cases, including corrected cases.
 - Before freezing, decide how exclusions affect dataset composition and whether replacements are permitted.
 - Before model evaluation, specify primary and secondary outcomes, uncertainty reporting and whether performance thresholds are needed. This protocol sets no performance thresholds.
+- **Open before the experiment** — The owner must decide how incomplete coverage of the supplied source material affects scoring. M08 defines how to handle recorded assessment statuses. It does not resolve this separate coverage question. Document the decision before freezing the scoring rules.
 
 Complete the single-expert review only after accounting for every case, completing the agreed reassessment, resolving discrepancies, verifying the freeze manifest and recording dated owner approval of the report. List any remaining evaluation decisions as pending. Report completion as **single-expert reference review**. Independent validation remains a separate requirement.

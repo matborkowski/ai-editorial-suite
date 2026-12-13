@@ -1,9 +1,7 @@
 # AI Editorial Suite
 ## Pre-Desk Review MVP Specification
 
-Version: 0.2.4
-Status: Target MVP specification with implemented baseline
-Date: 2026-12-08
+Target specification version 0.2.4 (2026-12-08). Implementation notes reflect `4b5de0f`.
 
 ## 1. Project objective
 
@@ -11,9 +9,9 @@ AI Editorial Suite is a modular, human-in-the-loop
 system designed to support scientific journal editors
 during editorial screening.
 
-The system identifies potential scientific,
-methodological, statistical and formal issues
-before a manuscript is sent to peer review.
+The target MVP would identify potential scientific, methodological,
+statistical and formal issues before peer review. The implemented
+capabilities are listed in Section 2.
 
 The system does not make publication decisions
 and does not replace expert peer review.
@@ -54,7 +52,7 @@ The MVP demonstrates one fictional journal, Synthetic Journal of Analytical Scie
 - Aggregate CLI output and local synthetic-only Streamlit UI; no controlled report export or persistence.
 - Opt-in synthetic-only methodology simulation integrated into screening, with bounded versioned requests/responses, provenance, source validation, overlap guard and partial-processing behavior.
 
-Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. An experimental OpenAI adapter, trusted-configuration registry, budgeted synthetic-only invocation, execution provenance and offline adjudication bridge are implemented. Live API compatibility, independent scientific benchmarking and controlled production persistence remain future work. A local UI is available for synthetic documents only; uploaded files have aggregate output, built-in fixtures have detailed findings.
+Scope, methodology and statistics remain NOT_ASSESSED in the deterministic pipeline. The separate experimental OpenAI path includes a trusted-configuration registry, budgeted synthetic-only invocation, execution provenance and offline adjudication. One authorized M001 smoke call demonstrated access and structured output. Revised cache settings and accounting remain unverified live. Controlled production persistence remains future work.
 
 ## 3. Assessment categories
 
@@ -78,7 +76,7 @@ the manuscript type and journal policy.
 7. Controlled report persistence
 8. Human editorial verification
 
-The target architecture combines deterministic rules and language models. Deterministic screening is the default. An optional offline fake provider contributes methodology findings before final evidence verification; rejected simulations preserve deterministic findings with PARTIAL status. The CLI remains deterministic and aggregate-only. The real-provider adapter is implemented but not live-validated; external invocation is explicit and synthetic-only. Production persistence remains outstanding.
+Deterministic screening is the default. The optional methodology stage supports a built-in fake provider or an explicitly authorized synthetic request through `ExternalMethodologyService`. Failed optional assessments preserve deterministic findings with PARTIAL status. The ordinary CLI remains deterministic and aggregate-only.
 
 ## 5. Core data models
 
@@ -129,7 +127,7 @@ Each finding should contain:
 - Recommended editorial action
 
 Missing information must be reported separately
-from positively identified contradictions. Simulated findings identify their kind; observed issues require an assessed source reference. Missing-information findings require an assessed source area but may omit a specific pointer. A no-issues response with incomplete source coverage becomes INSUFFICIENT_INFORMATION.
+from positively identified contradictions. Simulated findings identify their kind. Observed issues require an assessed source reference. Missing-information findings require an assessed source area but may omit a specific pointer. In the screening report, `ScreeningPipeline` changes a no-issues response with incomplete source coverage to INSUFFICIENT_INFORMATION. Benchmark scoring for incomplete assessed-source coverage requires an owner decision before the experiment.
 
 ## 9. Privacy and security
 
@@ -162,11 +160,11 @@ Subject to institutional and journal authorization.
 
 External language model processing.
 Requires explicit authorization and appropriate
-provider data-processing conditions. The separate one-shot M001 smoke entry point defaults to dry-run; the ordinary CLI and UI do not expose live calls. No live dispatch is approved yet.
+provider data-processing conditions. The one-shot M001 entry point defaults to dry-run. The ordinary CLI and UI do not expose live calls. No additional dispatch is approved.
 
 ## 11. Scientific evaluation
 
-Performance metrics:
+The following measures are candidates for the target MVP.
 
 - Precision
 - Recall
@@ -177,11 +175,11 @@ Performance metrics:
 - Processing time
 - Processing cost
 
-Evaluation will use synthetic manuscripts and
-appropriately licensed public scientific documents
-with independently annotated reference findings.
+The current [scientific benchmark](../scientific_benchmark/README.md) uses synthetic single-block excerpts only, with 20 development cases, 40 test cases and three planned repetitions. Future use of appropriately licensed public documents would require separate authorization. External methodology remains restricted to explicitly authorized synthetic data.
 
-The eight-scenario offline contract benchmark checks technical behavior only; it cannot measure scientific accuracy because responses are predefined. A separate 60-case synthetic scientific benchmark (20 development, 40 test) uses three planned repetitions, checkpoint identity, and manual adjudication. Reference labels remain independently unverified; no live results exist.
+The eight-scenario simulation checks integration contracts. M001 was a separate access check. Neither provides scientific accuracy results. The [validation protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md) records approved M08 scoring in evaluator v0.4 and the owner's decision of 2026-12-13 (Variant B).
+
+After the owner completes the reference review, reassessment and reconciliation, exploratory scoring may precede independent review under the protocol. Freeze the benchmark, scoring rules and experimental configuration before test execution. Label results **single-expert exploratory evaluation**. Independent reference review and scientific validation remain mandatory before claiming independently validated performance. All scientific stages are pending. Primary measures and the need for thresholds remain open.
 
 ## 12. Testing requirements
 
@@ -193,9 +191,7 @@ The eight-scenario offline contract benchmark checks technical behavior only; it
 - Scientific evaluation must be reproducible.
 - Privacy controls must be explicitly tested.
 
-CI runs the regression suite and synthetic demo on Windows and Ubuntu, Python 3.11 and 3.14; Ruff lint/format and combined statement/branch coverage (minimum 95%) are blocking checks. pip-audit checks resolved MVP dependencies on Linux/Python 3.11. Verified baseline: 608 tests, 97.46% scoped coverage, six successful jobs at [b553e33](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47169981202). No real provider credentials are required.
-
-Verified pre-review baseline: [df40c32](https://github.com/matborkowski/ai-editorial-suite/actions/runs/47674900966), 2026-12-06: 774 regression tests, four UI smoke tests, eight successful CI jobs and 97.70% scoped combined statement/branch coverage. Post-review changes require fresh verification.
+See the [workflow](../.github/workflows/mvp-tests.yml) for the supported matrix, offline plans, UI checks, branch coverage gate and dependency audits. The [verification baseline](../README.md#verification-baseline) identifies the measured revision.
 
 ## 13. Definition of done (target, not yet satisfied)
 
