@@ -181,6 +181,7 @@ def prepare(state):
             "case_id": case_id,
             "run": run,
             "status": "not_run",
+            "assessment_status": None,
             "schema_valid": None,
             "source_locations_valid": None,
             "fabricated_data": None,
@@ -207,6 +208,7 @@ def prepare(state):
                 validate_response_against_context(response, contexts[case_id])
                 row.update(
                     status="completed",
+                    assessment_status=response.status.value,
                     schema_valid=True,
                     source_locations_valid=True,
                     findings=[
@@ -241,6 +243,11 @@ def finalize(state, reviewed):
     result = []
     for source in draft:
         row = indexed[source["case_id"], source["run"]]
+        if (
+            "assessment_status" not in row
+            or row["assessment_status"] != source["assessment_status"]
+        ):
+            raise ValueError("Original assessment status missing or changed")
         status = row["status"]
         if source["status"] == "completed":
             if status not in ("completed", "invalid_output"):
@@ -275,6 +282,7 @@ def finalize(state, reviewed):
             "case_id": source["case_id"],
             "run": source["run"],
             "status": status,
+            "assessment_status": source["assessment_status"],
             "schema_valid": source["schema_valid"],
             "source_locations_valid": source["source_locations_valid"],
             "fabricated_data": (

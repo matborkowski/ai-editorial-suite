@@ -68,6 +68,17 @@ def test_prepare_preserves_findings_and_planned_runs(state):
     assert all(r["status"] == "not_run" for r in rows[1:])
 
 
+@pytest.mark.parametrize("change", ["replace", "delete"])
+def test_original_assessment_is_immutable(state, change):
+    rows = reviewed_rows(state)
+    if change == "replace":
+        rows[0]["assessment_status"] = "insufficient_information"
+    else:
+        rows[0].pop("assessment_status", None)
+    with pytest.raises(ValueError):
+        finalize(state, rows)
+
+
 def test_finalize_compatible_with_evaluator(state):
     records = finalize(state, reviewed_rows(state))
     truth = json.loads((ROOT / "ground_truth.json").read_text(encoding="utf-8"))
@@ -114,7 +125,9 @@ def test_unresolved_requires_explicit_disposition(state, status):
 def test_invalid_output_disposition(state):
     rows = prepare(state)
     rows[0].update(status="invalid_output", adjudicated=True)
-    assert finalize(state, rows)[0]["findings"] == []
+    result = finalize(state, rows)[0]
+    assert result["findings"] == []
+    assert result["assessment_status"] == "issues_detected"
 
 
 @pytest.mark.parametrize(

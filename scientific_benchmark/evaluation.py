@@ -5,6 +5,9 @@ import json
 from collections import Counter
 from pathlib import Path
 
+EVALUATOR_VERSION = "0.4"
+INCONCLUSIVE = ("insufficient_information", "not_assessed", "not_applicable")
+ASSESSMENT_STATUSES = ("issues_detected", "no_issues_detected", *INCONCLUSIVE)
 CLASSES = ("observed_issue", "missing_information", "no_issue")
 OUTCOMES = (
     "correct_detection",
@@ -49,7 +52,15 @@ def evaluate(truth, records, split="test", repeats=3):
     )
     expected = {(c, run) for c in refs for run in range(1, repeats + 1)}
     seen = set()
-    counts = Counter()
+    counts = Counter(
+        inconclusive_positive=0,
+        inconclusive_negative=0,
+        inconclusive_assessments=0,
+        negative_false_alarm_runs=0,
+        clean_negative=0,
+        missed_issue=0,
+    )
+    assessments = Counter()
     tech = Counter()
     per_case = {}
     matrix = Counter()
@@ -77,8 +88,18 @@ def evaluate(truth, records, split="test", repeats=3):
                 tech[field + "_true"] += int(val)
         findings = r.get("findings", [])
         require(isinstance(findings, list), "Findings must be a list")
+        assessment = r.get("assessment_status")
         if r["status"] != "completed":
             require(not findings, "Unusable runs cannot contain scored findings")
+            # A completed response can be rejected during human review.
+            require(
+                assessment is None
+                or (
+                    r["status"] == "invalid_output"
+                    and assessment in ASSESSMENT_STATUSES
+                ),
+                "Invalid assessment status for unusable run",
+            )
             counts["unusable_positive" if positive else "unusable_negative"] += 1
             per_case[key] = "unusable"
             continue
@@ -88,6 +109,22 @@ def evaluate(truth, records, split="test", repeats=3):
             "Completed run must pass schema and location checks",
         )
         require(r.get("adjudicated") is True, "Completed runs require adjudication")
+        require(
+            assessment in ASSESSMENT_STATUSES,
+            "Completed runs require original assessment_status; regenerate from checkpoint",
+        )
+        if findings:
+            require(
+                assessment in ("issues_detected", "insufficient_information"),
+                "Assessment status contradicts findings",
+            )
+        else:
+            require(
+                assessment != "issues_detected", "Issues detected requires findings"
+            )
+        assessments[assessment] += 1
+        inconclusive = assessment in INCONCLUSIVE
+        counts["inconclusive_assessments"] += int(inconclusive)
         require(
             all(
                 (
@@ -110,15 +147,27 @@ def evaluate(truth, records, split="test", repeats=3):
             )
         for f in findings:
             counts[f["outcome"]] += 1
-        alarms = sum((f["outcome"] == "false_positive" for f in findings))
         if positive:
             counts["positive_completed"] += 1
-            counts["missed_issue"] += int(not matches)
-            predicted = matches[0]["kind"] if matches else "no_target_detected"
+            if matches:
+                predicted = matches[0]["kind"]
+            elif inconclusive:
+                counts["inconclusive_positive"] += 1
+                predicted = "IN"
+            else:
+                counts["missed_issue"] += 1
+                predicted = "no_target_detected"
         else:
             counts["negative_completed"] += 1
-            counts["clean_negative"] += int(alarms == 0)
-            predicted = "false_alarm" if alarms else "no_false_alarm"
+            if any(f["outcome"] == "false_positive" for f in findings):
+                counts["negative_false_alarm_runs"] += 1
+                predicted = "false_alarm"
+            elif inconclusive:
+                counts["inconclusive_negative"] += 1
+                predicted = "IN"
+            else:
+                counts["clean_negative"] += 1
+                predicted = "no_false_alarm"
         matrix[target, predicted] += 1
         per_case[key] = predicted
     require(
@@ -127,11 +176,16 @@ def evaluate(truth, records, split="test", repeats=3):
     )
     correct = counts["correct_detection"]
     wrong = counts["incorrect_classification"]
-    missed = counts["missed_issue"]
+    missed = counts["missed_issue"] + counts["inconclusive_positive"]
     fp = counts["false_positive"]
     extra = counts["additional_valid_issue"]
     unavailable = counts["unusable_positive"]
     result = {
+        "evaluator_version": EVALUATOR_VERSION,
+        "assessment_status_counts": dict(assessments),
+        "inconclusive_assessment_rate": ratio(
+            counts["inconclusive_assessments"], counts["completed"]
+        ),
         "split": split,
         "repeats": repeats,
         "cases": len(refs),
@@ -153,7 +207,8 @@ def evaluate(truth, records, split="test", repeats=3):
         ),
         "target_class_accuracy_given_detection": ratio(correct, correct + wrong),
         "specificity_completed": ratio(
-            counts["clean_negative"], counts["negative_completed"]
+            counts["clean_negative"],
+            counts["clean_negative"] + counts["negative_false_alarm_runs"],
         ),
         "clean_negative_rate_all_planned": ratio(
             counts["clean_negative"],

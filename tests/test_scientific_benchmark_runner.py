@@ -110,7 +110,10 @@ def test_run_records_usage_without_adjudication(env):
     assert "M001" not in payload
 
 
-def test_v3_checkpoint_through_adjudication_and_evaluation(env, tmp_path, monkeypatch):
+@pytest.mark.parametrize("assessment", ["issues_detected", "insufficient_information"])
+def test_v3_checkpoint_through_adjudication_and_evaluation(
+    env, tmp_path, monkeypatch, assessment
+):
     monkeypatch.setattr(benchmark_runner, "ROOT", tmp_path)
     block = {"block_id": "b001", "section": "methods", "text": "Samples were weighed."}
     cases = [{"case_id": "demo", "blocks": [block]}]
@@ -121,7 +124,7 @@ def test_v3_checkpoint_through_adjudication_and_evaluation(env, tmp_path, monkey
         LLMAssessmentResponse.model_validate_json(
             json.dumps(
                 {
-                    "status": "issues_detected",
+                    "status": assessment,
                     "assessed_block_ids": ["b001"],
                     "findings": [
                         {
@@ -148,6 +151,7 @@ def test_v3_checkpoint_through_adjudication_and_evaluation(env, tmp_path, monkey
     finding["outcome"] = "correct_detection"
     rows[0].update(adjudicated=True, fabricated_data=False)
     records = finalize(state, rows)
+    assert records[0]["assessment_status"] == rows[0]["assessment_status"] == assessment
     truth = [
         {
             "case_id": "demo",
@@ -157,8 +161,36 @@ def test_v3_checkpoint_through_adjudication_and_evaluation(env, tmp_path, monkey
     ]
     report = evaluate(truth, records, split="development", repeats=1)
     assert report["counts"]["correct_detection"] == report["planned_runs"] == 1
+    assert report["assessment_status_counts"] == {assessment: 1}
+    assert report["counts"]["inconclusive_positive"] == 0
     assert state == json.loads(original)
     assert path.read_bytes() == original
+
+
+def test_inconclusive_negative_from_runner_to_report(env, tmp_path, monkeypatch):
+    monkeypatch.setattr(benchmark_runner, "ROOT", tmp_path)
+    block = {"block_id": "b001", "section": "methods", "text": "Samples were weighed."}
+    cases = [{"case_id": "control", "blocks": [block]}]
+    (tmp_path / "development_cases.json").write_text(
+        json.dumps(cases), encoding="utf-8"
+    )
+    env.client.responses.parse.return_value.output_parsed = LLMAssessmentResponse(
+        status=AssessmentStatus.INSUFFICIENT_INFORMATION, assessed_block_ids=("b001",)
+    )
+    run(env.service, **env.options, repeats=1)
+    state = json.loads(env.options["checkpoint"].read_bytes())
+    rows = prepare(state)
+    rows[0].update(adjudicated=True, fabricated_data=False)
+    records = finalize(state, rows)
+    truth = [
+        {"case_id": "control", "split": "development", "expected_class": "no_issue"}
+    ]
+    report = evaluate(truth, records, split="development", repeats=1)
+    assert report["evaluator_version"] == "0.4"
+    assert report["counts"]["clean_negative"] == 0
+    assert report["counts"]["inconclusive_negative"] == 1
+    assert report["specificity_completed"] is None
+    assert report["clean_negative_rate_all_planned"] == 0
 
 
 @pytest.mark.parametrize(

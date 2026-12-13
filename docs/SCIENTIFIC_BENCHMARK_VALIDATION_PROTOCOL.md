@@ -78,6 +78,25 @@ Keep review records, adjudication notes, checkpoints and generated reports priva
 
 For later experiments, link the manifest to the code, model identifiers, prompt and schema versions, generation settings, cache policy and pricing assumptions. Report invalid outputs, provider failures and unexecuted runs separately. Preserve documented denominators and undefined metrics. Treat repeated runs of a case as correlated.
 
+### Approved M08 decisions for evaluator v0.4
+
+These decisions govern subsequent model evaluation. They do not establish
+that reference review or evaluation has taken place.
+
+| Decision | Rule |
+|---|---|
+| M08-01 | Record `IN` as an inconclusive target outcome. Keep all three reference classes unchanged. |
+| M08-02 | Preserve the original `assessment_status` from the checkpoint through review and evaluation. Reject changes during review. A completed record requires the original status. |
+| M08-03 | Conditional specificity is TN / (TN + negative runs with false alarms). Exclude unresolved negatives. Multiple alarms in one negative run count once in this denominator. |
+| M08-04 | A positive case without target detection reduces recall whether the outcome is a conclusive miss or IN. End-to-end recall also counts unusable and unexecuted positives as missed. Divide clean negatives by all planned negatives for the end-to-end negative rate. |
+| M08-05 | Adjudicate every concrete finding, including those in `insufficient_information`. A target match determines the positive outcome. Any false alarm determines the negative outcome. Preserve classification penalties and distinguish additional valid issues from false alarms. |
+| M08-06 | Report inconclusive assessments over completed runs, even when findings resolve the target. Count IN outcomes separately for positive and negative cases. Report invalid outputs, provider errors and unexecuted runs separately. |
+| M08-07 | Treat `not_assessed` and `not_applicable` as inconclusive alongside `insufficient_information`. Without a target match on a positive case or a false alarm on a negative case, these statuses yield IN. |
+
+Use the adjudicated outcome, including IN, for the outcome matrix and repeat
+agreement. Preserve the [evaluator's denominator rules](../scientific_benchmark/README.md#outcomes-and-denominators)
+and report undefined metrics as null.
+
 ## 13. Scientific limitations
 
 Single-expert review cannot establish inter-reviewer agreement. Synthetic single-block excerpts cannot establish performance on full manuscripts, cross-block reasoning or real editorial submissions. Valid source locations alone cannot establish scientific correctness.
@@ -88,6 +107,6 @@ Single-expert review cannot establish inter-reviewer agreement. Synthetic single
 
 - Before reassessment, specify coverage and selection of cases, including corrected cases.
 - Before freezing, decide how exclusions affect dataset composition and whether replacements are permitted.
-- Before model evaluation, specify primary and secondary outcomes, uncertainty reporting, treatment of inconclusive responses and whether performance thresholds are needed. This protocol sets no new thresholds or scoring rules.
+- Before model evaluation, specify primary and secondary outcomes, uncertainty reporting and whether performance thresholds are needed. This protocol sets no performance thresholds.
 
 Complete the single-expert review only after accounting for every case, completing the agreed reassessment, resolving discrepancies, verifying the freeze manifest and recording dated owner approval of the report. List any remaining evaluation decisions as pending. Report completion as **single-expert reference review**. Independent validation remains a separate requirement.
