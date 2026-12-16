@@ -5,7 +5,13 @@ import json
 from hashlib import sha256
 from pathlib import Path
 
-from scientific_benchmark.evaluation import EVALUATOR_VERSION, TECH, require
+from scientific_benchmark.evaluation import (
+    EVALUATOR_VERSION,
+    TECH,
+    metrics,
+    ratio,
+    require,
+)
 
 PRIMARY = "target_detection_end_to_end.recall"
 RUNS = ("completed", "invalid_output", "provider_error", "not_run")
@@ -34,6 +40,87 @@ def percent(value):
     return f"{value:.2%}"
 
 
+def _validate_totals(report):
+    """Check estimates against event counts, independently of CI placement."""
+    counts = report["counts"]
+    coverage = report["source_coverage_counts"]
+    require(set(coverage) == {"full", "partial", "none"}, "Invalid coverage categories")
+    for value in [
+        *counts.values(),
+        *coverage.values(),
+        report["cases"],
+        report["repeats"],
+        report["planned_runs"],
+    ]:
+        require(type(value) is int and value >= 0, "Invalid count")
+
+    def count(key):
+        return counts.get(key, 0)
+
+    correct = count("correct_detection")
+    wrong = count("incorrect_classification")
+    missed = count("missed_issue") + count("inconclusive_positive")
+    fp = count("false_positive")
+    extra = count("additional_valid_issue")
+    unavailable = count("unusable_positive")
+    pos = correct + wrong + missed
+    clean = count("clean_negative")
+    alarms = count("negative_false_alarm_runs")
+    neg = clean + alarms + count("inconclusive_negative")
+    completed = count("completed")
+    planned = report["planned_runs"]
+    require(
+        planned > 0
+        and pos == count("positive_completed")
+        and neg == count("negative_completed")
+        and pos + neg == completed
+        and alarms <= fp
+        and completed + unavailable + count("unusable_negative") == planned,
+        "Inconsistent outcome totals",
+    )
+    for key in TARGETS:
+        strict = "strict" in key
+        penalty = wrong if strict else 0
+        lost = unavailable if key.endswith("end_to_end") else 0
+        expected = metrics(
+            correct + wrong - penalty, fp + penalty, missed + lost + penalty
+        )
+        for field, value in expected.items():
+            actual = report[key][field]
+            require(
+                type(actual) is type(value) and actual == value,
+                f"Inconsistent {key}.{field}",
+            )
+    expected_rates = {
+        "completion_rate": ratio(completed, planned),
+        "adjudicated_finding_precision": ratio(
+            correct + wrong + extra, correct + wrong + extra + fp
+        ),
+        "target_class_accuracy_given_detection": ratio(correct, correct + wrong),
+        "specificity_completed": ratio(clean, clean + alarms),
+        "clean_negative_rate_all_planned": ratio(
+            clean, neg + count("unusable_negative")
+        ),
+        "incomplete_coverage_rate": ratio(
+            coverage["partial"] + coverage["none"], completed
+        ),
+        "inconclusive_assessment_rate": ratio(
+            count("inconclusive_assessments"), completed
+        ),
+    }
+    for key, value in expected_rates.items():
+        require(report[key] == value, f"Inconsistent {key}")
+    for key in TECH:
+        field = report["technical"][key]
+        a, b = field["true"], field["assessed"]
+        require(
+            type(a) is type(b) is int
+            and 0 <= a <= b <= planned
+            and field["rate"] == ratio(a, b),
+            "Invalid technical rate",
+        )
+
+
 def render(report):
     require(report["evaluator_version"] == EVALUATOR_VERSION, "Unsupported evaluator")
     require(report["split"] in ("development", "test"), "Invalid split")
@@ -48,6 +135,7 @@ def render(report):
         and b["method"] == "percentile_linear",
         "Expected M16 --bootstrap report",
     )
+    _validate_totals(report)
     counts = report["counts"]
     planned = report["planned_runs"]
     require(

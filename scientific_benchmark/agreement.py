@@ -2,7 +2,9 @@
 
 import argparse
 import json
+import re
 from datetime import date
+from hashlib import sha256
 from pathlib import Path
 
 from scientific_benchmark.evaluation import CLASSES, require
@@ -34,7 +36,17 @@ def _index(rows, selected, exact):
     return result
 
 
-def compare(data, allowed):
+def read_plan(raw):
+    # Only IDs from second-level headings. Never parse review content.
+    headings = [line for line in raw.splitlines() if line.startswith(b"## ")]
+    matches = [re.match(rb"## +(M[0-9]+)\b", line) for line in headings]
+    require(matches and all(matches), "Invalid R2 plan headings")
+    ids = [m[1].decode("ascii") for m in matches]
+    require(len(set(ids)) == len(ids), "Duplicate R2 plan ID")
+    return set(ids)
+
+
+def compare(data, allowed, planned):
     require(isinstance(data, dict), "Expected a JSON object")
     split = data.get("split")
     require(split in ("development", "test"), "Invalid split")
@@ -44,6 +56,7 @@ def compare(data, allowed):
         "Invalid selection",
     )
     selected = set(ids)
+    require(selected == planned, "Selection differs from R2 plan")
     require(
         len(ids) == len(selected) and selected <= allowed,
         "Duplicate or out-of-split selection",
@@ -88,13 +101,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--plan", type=Path, required=True)
     args = parser.parse_args()
     data = json.loads(args.input.read_text(encoding="utf-8-sig"))
     split = data.get("split") if isinstance(data, dict) else None
     require(split in ("development", "test"), "Invalid split")
     path = Path(__file__).with_name(f"{split}_cases.json")
     allowed = {r["case_id"] for r in json.loads(path.read_text(encoding="utf-8"))}
-    report = compare(data, allowed)
+    raw = args.plan.read_bytes()
+    report = compare(data, allowed, read_plan(raw))
+    report["plan_sha256"] = sha256(raw).hexdigest()
     with args.output.open("x", encoding="utf-8") as out:
         json.dump(report, out, indent=2, allow_nan=False)
         out.write("\n")

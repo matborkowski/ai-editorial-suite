@@ -61,7 +61,7 @@ def reviewed_rows(state):
 
 def test_prepare_preserves_findings_and_planned_runs(state):
     rows = prepare(state)
-    assert len(rows) == 20
+    assert len(rows) == len(load_cases("development")) * state["identity"]["repeats"]
     assert rows[0]["findings"][0]["outcome"] is None
     assert rows[0]["adjudicated"] is False
     assert rows[0]["fabricated_data"] is None
@@ -84,7 +84,7 @@ def test_finalize_compatible_with_evaluator(state):
     truth = json.loads((ROOT / "ground_truth.json").read_text(encoding="utf-8"))
     report = evaluate(truth, records, split="development", repeats=1)
     assert report["counts"]["correct_detection"] == 1
-    assert report["counts"]["not_run"] == 19
+    assert report["counts"]["not_run"] == len(load_cases("development")) - 1
 
 
 @pytest.mark.parametrize("change", ["outcome", "kind", "index", "source", "drop"])

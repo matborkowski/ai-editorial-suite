@@ -244,6 +244,12 @@ Example structure with illustrative labels and dates only:
 }
 ```
 
+Preserve the original private R2 Markdown plan separately before review.
+Supply it via the required --plan option. Each level-two heading starts
+with the case ID (e.g. ## M001). The report records the plan SHA-256.
+Use the archived original to check this digest. A changed plan cannot
+be detected from a jointly edited plan and input alone.
+
 Copy the full prespecified ID list from the R2 plan into selected. R1 may
 include the rest of that split. R2 must match the selection exactly.
 Use actual assessment dates and verify seven full days have elapsed
@@ -251,7 +257,7 @@ before reassessment. The tool checks calendar dates and declared metadata
 only. It cannot verify masking, timestamps or the original source bytes.
 
 ```powershell
-python -m scientific_benchmark.agreement "$HOME/.aes-private/development-pairs.json" "$HOME/.aes-private/development-agreement.json"
+python -m scientific_benchmark.agreement "$HOME/.aes-private/development-pairs.json" "$HOME/.aes-private/development-agreement.json" --plan "$HOME/.aes-private/AES_R2_development.md"
 ```
 
 Use a new private output path for each report. Rows represent R1 and
@@ -311,3 +317,15 @@ N/A denotes an undefined estimate or interval. Preserve the source JSON,
 manifest pin, experimental configuration and review log separately.
 The displayed SHA-256 links the summary to its exact input bytes.
 It does not authenticate the input or replace M18 verification.
+
+### CR-03 - Integrity checks
+
+Completed runs require explicit true schema and source location checks.
+Rebuild incomplete records from the reviewed checkpoint. Never fill in
+missing verification flags by assumption. Report generation reconciles
+target metrics with counts. It cannot reproduce bootstrap draws from
+aggregates. A percentile interval need not contain the point estimate.
+
+After approved M10 exclusions, update both case lists, matching references
+and affected records templates together. Keep the original private review
+plan intact. Fixture tests compare retained IDs and planned repeats.

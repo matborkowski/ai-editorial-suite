@@ -106,8 +106,7 @@ def evaluate(truth, records, split="test", repeats=3):
             per_case[key] = "unusable"
             continue
         require(
-            r.get("schema_valid") is True
-            and r.get("source_locations_valid") is not False,
+            r.get("schema_valid") is True and r.get("source_locations_valid") is True,
             "Completed run must pass schema and location checks",
         )
         require(r.get("adjudicated") is True, "Completed runs require adjudication")

@@ -70,3 +70,59 @@ def test_cli(result, tmp_path, monkeypatch):
     assert sha256(src.read_bytes()).hexdigest() in out.read_text(encoding="utf-8")
     with pytest.raises(FileExistsError):
         report.main()
+
+
+@pytest.mark.parametrize(
+    "key,field,value",
+    [
+        ("target_detection_end_to_end", "recall", 1.0),
+        ("target_strict_completed", "precision", 0.0),
+        ("target_detection_completed", "tp", 1),
+        ("target_strict_end_to_end", "fn", 0),
+        ("counts", "provider_error", -1),
+        ("counts", "unusable_positive", 0),
+    ],
+)
+def test_bad_estimate(result, key, field, value):
+    bad = copy.deepcopy(result)
+    bad[key][field] = value
+    with pytest.raises(ValueError):
+        report.render(bad)
+
+
+def test_bad_completion_rate(result):
+    with pytest.raises(ValueError):
+        report.render(dict(result, completion_rate=1.0))
+
+
+def test_mixed_report():
+    truth = [
+        dict(case_id=k, split="test", expected_class=label)
+        for k, label in zip(
+            "ABC", ["observed_issue", "missing_information", "no_issue"], strict=True
+        )
+    ]
+    records = [
+        dict(
+            case_id=k,
+            run=1,
+            status="completed",
+            adjudicated=True,
+            schema_valid=True,
+            source_locations_valid=True,
+            source_coverage="full",
+            fabricated_data=False,
+            assessment_status="issues_detected",
+            findings=[dict(kind="observed_issue", outcome=outcome)],
+        )
+        for k, outcome in zip(
+            "ABC",
+            ["correct_detection", "incorrect_classification", "false_positive"],
+            strict=True,
+        )
+    ]
+    data = evaluate_with_bootstrap(truth, records, repeats=1)
+    assert "Detected targets: 2 of 2" in report.render(data)
+    data["target_detection_end_to_end"]["recall"] = 0.0
+    with pytest.raises(ValueError, match="recall"):
+        report.render(data)

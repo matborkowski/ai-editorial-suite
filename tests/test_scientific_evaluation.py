@@ -37,6 +37,16 @@ def record(c, findings=(), status="completed", run=1, assessment=None):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_completed_requires_verified_locations(self):
+        for value in (None, False, "missing"):
+            row = record("A", [("observed_issue", "correct_detection")])
+            if value == "missing":
+                row.pop("source_locations_valid")
+            else:
+                row["source_locations_valid"] = value
+            with self.assertRaisesRegex(ValueError, "location"):
+                evaluate(TRUTH[:1], [row], repeats=1)
+
     def test_cluster_bootstrap(self):
         rows = [
             record("A", [("observed_issue", "correct_detection")]),

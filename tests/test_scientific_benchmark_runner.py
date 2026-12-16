@@ -82,10 +82,22 @@ def env(tmp_path):
     )
 
 
-@pytest.mark.parametrize(("split", "count"), [("development", 20), ("test", 40)])
-def test_fixtures(split, count):
+@pytest.mark.parametrize("split", ["development", "test"])
+def test_fixtures(split):
     cases = load_cases(split)
-    assert len(cases) == count
+    refs = json.loads(
+        (benchmark_runner.ROOT / "ground_truth.json").read_text(encoding="utf-8")
+    )
+    retained = [r["case_id"] for r in refs if r["split"] == split]
+    assert sorted(c["case_id"] for c in cases) == sorted(retained)
+    template = json.loads(
+        (benchmark_runner.ROOT / f"{split}_records_template.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert sorted((r["case_id"], r["run"]) for r in template) == sorted(
+        (key, i) for key in retained for i in range(1, 4)
+    )
     for case in cases:
         assert to_context(case).blocks[0].text == case["blocks"][0]["text"]
 
@@ -287,7 +299,11 @@ def test_review_rejects_mixed_models(review_checkpoint, second):
 def test_review_accepts_consistently_unknown_model(review_checkpoint):
     for record in review_checkpoint["records"]:
         record["execution"]["resolved_model_id"] = None
-    assert len(prepare(review_checkpoint)) == 60
+    identity = review_checkpoint["identity"]
+    assert (
+        len(prepare(review_checkpoint))
+        == len(load_cases(identity["split"])) * identity["repeats"]
+    )
     del review_checkpoint["records"][0]["execution"]["resolved_model_id"]
     with pytest.raises(ValueError):
         prepare(review_checkpoint)

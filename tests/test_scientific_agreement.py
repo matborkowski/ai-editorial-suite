@@ -3,7 +3,7 @@ import sys
 
 import pytest
 
-from scientific_benchmark.agreement import CLASSES, compare, main
+from scientific_benchmark.agreement import CLASSES, compare, main, read_plan
 
 
 def sample():
@@ -32,7 +32,7 @@ def sample():
 
 def test_agreement():
     d = sample()
-    r = compare(d, set("ABCD"))
+    r = compare(d, set("ABCD"), set("ABCD"))
     assert r["class_discrepancies"] == ["B"]
     assert r["observed_agreement"] == 0.75
     assert r["expected_agreement"] == 5 / 16
@@ -40,9 +40,9 @@ def test_agreement():
     assert r["r1_by_r2"][CLASSES[0]][CLASSES[1]] == 1
     d["selected"] = ["C", "D"]
     d["r2"] = d["r2"][:2]
-    assert compare(d, set("ABCD"))["cohen_kappa"] == 1
+    assert compare(d, set("ABCD"), set("CD"))["cohen_kappa"] == 1
     d["r2"][0]["label"], d["r2"][1]["label"] = CLASSES[1], CLASSES[2]
-    assert compare(d, set("ABCD"))["cohen_kappa"] == -1
+    assert compare(d, set("ABCD"), set("CD"))["cohen_kappa"] == -1
 
 
 @pytest.mark.parametrize(
@@ -61,7 +61,7 @@ def test_invalid_pair(field, value):
     d = sample()
     d["r2"][0][field] = value
     with pytest.raises(ValueError):
-        compare(d, set("ABCD"))
+        compare(d, set("ABCD"), set("ABCD"))
 
 
 @pytest.mark.parametrize("key", ["r1", "r2", "selected"])
@@ -69,7 +69,7 @@ def test_missing_or_unplanned(key):
     d = sample()
     d[key].pop()
     with pytest.raises(ValueError):
-        compare(d, set("ABCD"))
+        compare(d, set("ABCD"), set("ABCD"))
 
 
 def test_cli(tmp_path, monkeypatch):
@@ -82,10 +82,28 @@ def test_cli(tmp_path, monkeypatch):
     )
     src, out = tmp_path / "input.json", tmp_path / "output.json"
     src.write_text(json.dumps(d), encoding="utf-8")
-    monkeypatch.setattr(sys, "argv", ["agreement", str(src), str(out)])
+    plan = tmp_path / "plan.md"
+    plan.write_bytes(b"## M001 Methods")
+    monkeypatch.setattr(
+        sys, "argv", ["agreement", str(src), str(out), "--plan", str(plan)]
+    )
     main()
     assert json.loads(out.read_text())["cohen_kappa"] is None
     with pytest.raises(FileExistsError):
         main()
     with pytest.raises(ValueError):
-        compare(d, {"Z"})
+        compare(d, {"Z"}, {"M001"})
+
+
+@pytest.mark.parametrize("heading", [b"", b"## M001\n## M001", b"## invalid"])
+def test_invalid_plan(heading):
+    with pytest.raises(ValueError):
+        read_plan(heading)
+
+
+def test_matching_omissions_still_fail():
+    d = sample()
+    d["selected"].pop()
+    d["r2"].pop(0)
+    with pytest.raises(ValueError, match="R2 plan"):
+        compare(d, set("ABCD"), set("ABCD"))
