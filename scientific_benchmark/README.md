@@ -263,3 +263,35 @@ alongside counts and class imbalance. No pass threshold applies.
 Compare evidence, rationale and disposition manually even for matching
 classes. Resolve and log discrepancies under protocol section 9 before
 freezing. This measures within-reviewer consistency only.
+
+### M18 - Offline dataset integrity (protocol section 11)
+
+Only after R2 and reconciliation, use a clean committed checkout with
+final retained cases and matching references. The owner must confirm
+the actual review record. The flag is an attestation, not an audit.
+Use a fresh version and a new file in an existing protected private
+directory outside the checkout. The following is an example for later use.
+
+```powershell
+python -m scientific_benchmark.freeze create "$HOME/.aes-private/dataset-v1.json" --version v1 --review-reconciled
+```
+
+Record the printed SHA-256 separately in a trusted, access-controlled
+version history. Protect the manifest and preserve the original checkout.
+The manifest records the local calendar date, HEAD, versions, split IDs,
+class counts and raw SHA-256 hashes of both case files, the references,
+protocol and evaluator. Even line-ending changes affect verification.
+
+Before each experiment and evaluation, set $pin from the trusted record:
+
+```powershell
+python -m scientific_benchmark.freeze verify "$HOME/.aes-private/dataset-v1.json" --sha256 $pin
+if ($LASTEXITCODE -ne 0) { throw "Stop and investigate the integrity failure" }
+```
+
+This standalone check does not run automatically in the runner or scorer.
+Stop on any error, document the investigation and preserve prior versions.
+Review and version corrections separately. Link the pin to a separate fixed
+experiment record covering model, prompt, schema, generation settings,
+repeats, cache and pricing before execution. Dataset integrity alone
+does not establish review completion or authorize model calls.
