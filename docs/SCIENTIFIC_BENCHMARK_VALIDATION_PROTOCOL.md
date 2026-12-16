@@ -59,6 +59,15 @@ Document competing interpretations, their supporting evidence and what would res
 - **Correct** a documented scientific or annotation defect. Preserve the original, explain the change and review the revised material before acceptance.
 - **Exclude** a case that cannot support a defensible assessment. Record the reason and impact on the split and class counts.
 
+### M10 - Exclusion without replacement (option A, approved 2026-12-16)
+
+If a defect cannot be corrected unambiguously and prevents a defensible
+assessment, exclude the case before freezing. Preserve the original case
+and ID in the review record. Do not replace it or move cases between splits.
+Report original and retained counts by split and class. Use only retained
+cases to plan runs and calculate scoring denominators. A missing or failed
+run for a retained case is not a case exclusion.
+
 The owner must approve and date each final disposition. Never change cases, labels or scoring rules to improve model results.
 
 ## 9. Intra-reviewer consistency assessment
@@ -124,6 +133,48 @@ Report counts by coverage level and the proportion of completed runs with
 partial or absent coverage. Do not infer semantic completeness from block IDs.
 A single-block fixture permits only full or absent declared coverage.
 
+### M11 - Primary outcome (option A, approved 2026-12-16)
+
+Recall is the primary outcome. Report the other recall estimates,
+precision and F1 as secondary outcomes.
+
+### M12 - End-to-end detection recall (option C, approved 2026-12-16)
+
+Use the recall field of `target_detection_end_to_end` as the primary metric.
+Divide positive runs with an adjudicated target match, including matches
+with an incorrect class, by all planned positive runs after M10 exclusions.
+Count each run at most once. Unresolved positives without a match, unusable
+outputs, provider failures and unexecuted positives remain in the denominator
+and contribute no detections. Report strict end-to-end recall separately.
+
+The runner coordinates API calls. The evaluator scores adjudicated results.
+The editor retains sole responsibility for editorial decisions.
+
+### M13 - Case-level bootstrap (option C, approved 2026-12-16)
+
+Report point estimates with 95% case-level bootstrap confidence intervals.
+Within each evaluated split, sample retained case IDs with replacement,
+drawing as many IDs as there are retained cases. For every draw, include
+all planned runs of that case together, preserving repeated draws and
+the M12 denominator rules. Recompute each metric for each resample.
+Do not resample individual runs independently. Interpret intervals as
+conditional on the empirical case mix of this synthetic benchmark.
+
+### M14 - Bootstrap parameters (approved 2026-12-16)
+
+Use 10,000 case-level resamples per split with seed 42. For each metric,
+report the 2.5th and 97.5th percentiles as the 95% confidence interval.
+Omit undefined estimates only from that metric's percentile calculation
+and report their count out of 10,000. Do not redraw them. If none are
+defined, report the interval as unavailable.
+
+### M15 - Exploratory evaluation without thresholds (option A, approved 2026-12-16)
+
+Report performance estimates and uncertainty without pass/fail thresholds
+for this single-expert exploratory benchmark. Results do not establish
+readiness for deployment. AES supports editorial review. The editor alone
+decides how to act on findings and makes the manuscript decision.
+
 ## 13. Scientific limitations
 
 Single-expert review cannot establish inter-reviewer agreement. Synthetic single-block excerpts cannot establish performance on full manuscripts, cross-block reasoning or real editorial submissions. Valid source locations alone cannot establish scientific correctness.
@@ -133,7 +184,5 @@ Single-expert review cannot establish inter-reviewer agreement. Synthetic single
 **Owner decisions required before the relevant step**
 
 - Before reassessment, specify coverage and selection of cases, including corrected cases.
-- Before freezing, decide how exclusions affect dataset composition and whether replacements are permitted.
-- Before model evaluation, specify primary and secondary outcomes, uncertainty reporting and whether performance thresholds are needed. This protocol sets no performance thresholds.
 
 Complete the single-expert review only after accounting for every case, completing the agreed reassessment, resolving discrepancies, verifying the freeze manifest and recording dated owner approval of the report. List any remaining evaluation decisions as pending. Report completion as **single-expert reference review**. Independent validation remains a separate requirement.
