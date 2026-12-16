@@ -295,3 +295,19 @@ Review and version corrections separately. Link the pin to a separate fixed
 experiment record covering model, prompt, schema, generation settings,
 repeats, cache and pricing before execution. Dataset integrity alone
 does not establish review completion or authorize model calls.
+
+### M19 - Private statistical report
+
+After M18 integrity verification and authorized evaluation, render the
+M16 JSON generated with `--bootstrap` for one split at a time:
+
+```powershell
+python -m scientific_benchmark.report "$HOME/.aes-private/report.json" "$HOME/.aes-private/report.md"
+```
+
+Choose a fresh output outside the checkout. The command summarizes
+aggregate metrics offline and refuses to overwrite an existing report.
+N/A denotes an undefined estimate or interval. Preserve the source JSON,
+manifest pin, experimental configuration and review log separately.
+The displayed SHA-256 links the summary to its exact input bytes.
+It does not authenticate the input or replace M18 verification.
