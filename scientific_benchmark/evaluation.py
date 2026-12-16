@@ -2,8 +2,10 @@
 
 import argparse
 import json
+import random
 from collections import Counter
 from pathlib import Path
+from statistics import quantiles
 
 EVALUATOR_VERSION = "0.5"
 INCONCLUSIVE = ("insufficient_information", "not_assessed", "not_applicable")
@@ -265,6 +267,63 @@ def evaluate(truth, records, split="test", repeats=3):
     return result
 
 
+def _rates(report):
+    for name, value in report.items():
+        if name.startswith("target_") and isinstance(value, dict):
+            for metric in ("precision", "recall", "f1"):
+                yield f"{name}.{metric}", value[metric]
+        elif isinstance(value, float) or value is None:
+            yield name, value
+    for field in TECH:
+        yield f"technical.{field}.rate", report["technical"][field]["rate"]
+
+
+def _interval(values, total):
+    if len(values) > 1:
+        cuts = quantiles(values, n=40, method="inclusive")
+        low, high = cuts[0], cuts[-1]
+    else:
+        low = high = values[0] if values else None
+    return {"lower": low, "upper": high, "undefined": total - len(values)}
+
+
+def evaluate_with_bootstrap(truth, records, split="test", repeats=3):
+    """Apply M13-M14 to the same retained cases as the validated point report."""
+    report = evaluate(truth, records, split, repeats)
+    refs = {row["case_id"]: row for row in truth if row["split"] == split}
+    groups = {key: [] for key in refs}
+    for row in records:
+        groups[row["case_id"]].append(row)
+    ids = sorted(groups)
+    total = 10_000
+    seed = 42
+    rng = random.Random(seed)
+    samples = {name: [] for name, _ in _rates(report)}
+    for _ in range(total):
+        draw_truth = []
+        draw_records = []
+        # Distinct IDs preserve multiplicity without altering original records.
+        for slot, key in enumerate(rng.choices(ids, k=len(ids))):
+            draw_truth.append(dict(refs[key], case_id=str(slot)))
+            draw_records.extend(dict(row, case_id=str(slot)) for row in groups[key])
+        draw = evaluate(draw_truth, draw_records, split, repeats)
+        for name, value in _rates(draw):
+            if value is not None:
+                samples[name].append(value)
+    report["bootstrap"] = {
+        "unit": "case_id",
+        "replicates": total,
+        "seed": seed,
+        "confidence_level": 0.95,
+        "method": "percentile_linear",
+        "primary": "target_detection_end_to_end.recall",
+        "intervals": {
+            name: _interval(values, total) for name, values in samples.items()
+        },
+    }
+    return report
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
@@ -274,8 +333,14 @@ def main():
     p.add_argument("--split", choices=["development", "test"], default="test")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--output", type=Path)
+    p.add_argument(
+        "--bootstrap",
+        action="store_true",
+        help="Include M13-M14 case bootstrap intervals",
+    )
     a = p.parse_args()
-    report = evaluate(
+    score = evaluate_with_bootstrap if a.bootstrap else evaluate
+    report = score(
         json.loads(a.truth.read_text(encoding="utf-8")),
         json.loads(a.records.read_text(encoding="utf-8")),
         a.split,

@@ -37,6 +37,49 @@ def record(c, findings=(), status="completed", run=1, assessment=None):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_cluster_bootstrap(self):
+        rows = [
+            record("A", [("observed_issue", "correct_detection")]),
+            record("A", status="provider_error", run=2),
+            record("B", [("observed_issue", "incorrect_classification")]),
+            record("B", status="not_run", run=2),
+        ]
+        report = evaluation.evaluate_with_bootstrap(TRUTH[:2], rows, repeats=2)
+        b = report.pop("bootstrap")
+        self.assertEqual(report, evaluate(TRUTH[:2], rows, repeats=2))
+        self.assertEqual(b["replicates"], 10000)
+        self.assertEqual(b["seed"], 42)
+        intervals = b["intervals"]
+        self.assertEqual(
+            intervals["target_detection_end_to_end.recall"],
+            dict(lower=0.5, upper=0.5, undefined=0),
+        )
+        self.assertEqual(
+            intervals["target_strict_end_to_end.recall"],
+            dict(lower=0, upper=0.5, undefined=0),
+        )
+        self.assertEqual(
+            intervals["specificity_completed"],
+            dict(lower=None, upper=None, undefined=10000),
+        )
+        self.assertEqual(
+            b,
+            evaluation.evaluate_with_bootstrap(TRUTH[:2][::-1], rows[::-1], repeats=2)[
+                "bootstrap"
+            ],
+        )
+
+    def test_bootstrap_undefined_by_metric(self):
+        report = evaluation.evaluate_with_bootstrap(
+            TRUTH[1:], [record("B"), record("C")], repeats=1
+        )
+        ci = report["bootstrap"]["intervals"]["target_detection_end_to_end.recall"]
+        self.assertTrue(2300 < ci["undefined"] < 2700)
+        self.assertEqual((ci["lower"], ci["upper"]), (0, 0))
+        self.assertEqual(
+            evaluation._interval([0, 1], 2), dict(lower=0.025, upper=0.975, undefined=0)
+        )
+
     def test_incomplete_coverage_without_decisive_findings(self):
         for level in ("none", "partial"):
             rows = [dict(record(c), source_coverage=level) for c in "ABC"]

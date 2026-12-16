@@ -200,7 +200,7 @@ Run the scoring command only after meeting the [prerequisites for the selected e
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/adjudication.json"
 # Review against the excerpt and reference. Save the decisions as reviewed.json.
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/final.json" --reviewed "$HOME/.aes-private/reviewed.json"
-python -m scientific_benchmark.evaluation --split development --repeats 3 --records "$HOME/.aes-private/final.json" --output "$HOME/.aes-private/report.json"
+python -m scientific_benchmark.evaluation --split development --repeats 3 --records "$HOME/.aes-private/final.json" --bootstrap --output "$HOME/.aes-private/report.json"
 ```
 
 The draft preserves findings, planned runs and the original assessment status.
@@ -212,3 +212,14 @@ not_run. The converter rejects changed findings and incomplete review records
 and refuses to overwrite an existing output. It does not authenticate reviewers
 or independently validate scientific labels. The evaluator's metrics are not
 evidence of scientific performance until actual runs and reference review exist.
+
+### M16 - Offline uncertainty estimates
+
+Use `--bootstrap` for the exploratory report. Omitting it preserves point-only
+output. Supply retained references and matching records after M10 exclusions.
+The primary metric is `target_detection_end_to_end.recall`. For each split,
+draw 10,000 samples of sorted case IDs with replacement (local seed 42),
+keeping every repeat together. Each interval uses the linearly interpolated
+2.5th and 97.5th percentiles of defined values only. See `bootstrap.intervals`
+for bounds and undefined counts per metric. All-undefined bounds are null.
+These intervals describe the synthetic case mix and establish no pass threshold.
