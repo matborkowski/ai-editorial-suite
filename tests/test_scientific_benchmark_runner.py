@@ -111,12 +111,16 @@ def test_run_records_usage_without_adjudication(env):
 
 
 @pytest.mark.parametrize("assessment", ["issues_detected", "insufficient_information"])
+@pytest.mark.parametrize("coverage", ["full", "partial"])
 def test_v3_checkpoint_through_adjudication_and_evaluation(
-    env, tmp_path, monkeypatch, assessment
+    env, tmp_path, monkeypatch, assessment, coverage
 ):
     monkeypatch.setattr(benchmark_runner, "ROOT", tmp_path)
     block = {"block_id": "b001", "section": "methods", "text": "Samples were weighed."}
-    cases = [{"case_id": "demo", "blocks": [block]}]
+    blocks = [block]
+    if coverage == "partial":
+        blocks.append(dict(block, block_id="b002", text="Independent second block."))
+    cases = [{"case_id": "demo", "blocks": blocks}]
     (tmp_path / "development_cases.json").write_text(
         json.dumps(cases), encoding="utf-8"
     )
@@ -161,6 +165,7 @@ def test_v3_checkpoint_through_adjudication_and_evaluation(
     ]
     report = evaluate(truth, records, split="development", repeats=1)
     assert report["counts"]["correct_detection"] == report["planned_runs"] == 1
+    assert report["source_coverage_counts"][coverage] == 1
     assert report["assessment_status_counts"] == {assessment: 1}
     assert report["counts"]["inconclusive_positive"] == 0
     assert state == json.loads(original)
@@ -186,7 +191,8 @@ def test_inconclusive_negative_from_runner_to_report(env, tmp_path, monkeypatch)
         {"case_id": "control", "split": "development", "expected_class": "no_issue"}
     ]
     report = evaluate(truth, records, split="development", repeats=1)
-    assert report["evaluator_version"] == "0.4"
+    assert report["source_coverage_counts"]["full"] == 1
+    assert report["evaluator_version"] == "0.5"
     assert report["counts"]["clean_negative"] == 0
     assert report["counts"]["inconclusive_negative"] == 1
     assert report["specificity_completed"] is None

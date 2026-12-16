@@ -127,7 +127,7 @@ Each finding should contain:
 - Recommended editorial action
 
 Missing information must be reported separately
-from positively identified contradictions. Simulated findings identify their kind. Observed issues require an assessed source reference. Missing-information findings require an assessed source area but may omit a specific pointer. In the screening report, `ScreeningPipeline` changes a no-issues response with incomplete source coverage to INSUFFICIENT_INFORMATION. Benchmark scoring for incomplete assessed-source coverage requires an owner decision before the experiment.
+from positively identified contradictions. Simulated findings identify their kind. Observed issues require an assessed source reference. Missing-information findings require an assessed source area but may omit a specific pointer. In the screening report, `ScreeningPipeline` changes a no-issues response with incomplete source coverage to INSUFFICIENT_INFORMATION. Evaluator v0.5 applies M09 to incomplete declared coverage while retaining the original status.
 
 ## 9. Privacy and security
 
@@ -177,7 +177,7 @@ The following measures are candidates for the target MVP.
 
 The current [scientific benchmark](../scientific_benchmark/README.md) uses synthetic single-block excerpts only, with 20 development cases, 40 test cases and three planned repetitions. Future use of appropriately licensed public documents would require separate authorization. External methodology remains restricted to explicitly authorized synthetic data.
 
-The eight-scenario simulation checks integration contracts. M001 was a separate access check. Neither provides scientific accuracy results. The [validation protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md) records approved M08 scoring in evaluator v0.4 and the owner's decision of 2026-12-13 (Variant B).
+The eight-scenario simulation checks integration contracts. M001 was a separate access check. Neither provides scientific accuracy results. The [validation protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md) records approved M08 and M09 scoring in evaluator v0.5 and the owner's decision of 2026-12-13 (Variant B).
 
 After the owner completes the reference review, reassessment and reconciliation, exploratory scoring may precede independent review under the protocol. Freeze the benchmark, scoring rules and experimental configuration before test execution. Label results **single-expert exploratory evaluation**. Independent reference review and scientific validation remain mandatory before claiming independently validated performance. All scientific stages are pending. Primary measures and the need for thresholds remain open.
 

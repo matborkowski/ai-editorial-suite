@@ -24,6 +24,7 @@ def record(c, findings=(), status="completed", run=1, assessment=None):
         assessment = "issues_detected" if findings else "no_issues_detected"
     return {
         "assessment_status": assessment,
+        "source_coverage": "full" if status == "completed" else None,
         "case_id": c,
         "run": run,
         "status": status,
@@ -36,6 +37,38 @@ def record(c, findings=(), status="completed", run=1, assessment=None):
 
 
 class EvaluationTests(unittest.TestCase):
+    def test_incomplete_coverage_without_decisive_findings(self):
+        for level in ("none", "partial"):
+            rows = [dict(record(c), source_coverage=level) for c in "ABC"]
+            report = evaluate(TRUTH, rows, repeats=1)
+            self.assertEqual(report["counts"]["inconclusive_positive"], 2)
+            self.assertEqual(report["counts"]["inconclusive_negative"], 1)
+            self.assertIsNone(report["specificity_completed"])
+            self.assertEqual(report["target_detection_completed"]["recall"], 0)
+            self.assertEqual(report["incomplete_coverage_rate"], 1)
+            self.assertEqual(report["inconclusive_assessment_rate"], 0)
+
+    def test_partial_preserves_findings_and_class_penalty(self):
+        rows = [
+            record("A", [("observed_issue", "correct_detection")]),
+            record("B", [("observed_issue", "incorrect_classification")]),
+            record("C", [("observed_issue", "false_positive")]),
+        ]
+        report = evaluate(
+            TRUTH, [dict(r, source_coverage="partial") for r in rows], repeats=1
+        )
+        self.assertEqual(report["specificity_completed"], 0)
+        self.assertEqual(report["target_detection_completed"]["recall"], 1)
+        self.assertEqual(report["target_strict_completed"]["recall"], 0.5)
+        self.assertEqual(report["source_coverage_counts"]["partial"], 3)
+
+    def test_invalid_coverage(self):
+        row = record("A", [("observed_issue", "correct_detection")])
+        del row["source_coverage"]
+        for r in [row, *(dict(row, source_coverage=x) for x in (None, "bad", "none"))]:
+            with self.assertRaises(ValueError):
+                evaluate(TRUTH[:1], [r], repeats=1)
+
     def test_cli_writes_versioned_inconclusive_report(self):
         with TemporaryDirectory() as directory:
             root = Path(directory)
@@ -59,7 +92,7 @@ class EvaluationTests(unittest.TestCase):
             with patch.object(sys, "argv", args):
                 runpy.run_path(evaluation.__file__, run_name="__main__")
             report = json.loads(output.read_text(encoding="utf-8"))
-            self.assertEqual(report["evaluator_version"], "0.4")
+            self.assertEqual(report["evaluator_version"], "0.5")
             self.assertIsNone(report["specificity_completed"])
             self.assertEqual(report["counts"]["inconclusive_negative"], 1)
 

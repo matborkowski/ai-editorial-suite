@@ -182,6 +182,7 @@ def prepare(state):
             "run": run,
             "status": "not_run",
             "assessment_status": None,
+            "source_coverage": None,
             "schema_valid": None,
             "source_locations_valid": None,
             "fabricated_data": None,
@@ -206,7 +207,13 @@ def prepare(state):
                 except ValidationError:
                     raise ValueError("Invalid checkpoint response") from None
                 validate_response_against_context(response, contexts[case_id])
+                assessed = set(response.assessed_block_ids)
+                supplied = set(contexts[case_id].block_ids)
+                coverage = "none"
+                if assessed:
+                    coverage = "full" if assessed == supplied else "partial"
                 row.update(
+                    source_coverage=coverage,
                     status="completed",
                     assessment_status=response.status.value,
                     schema_valid=True,
@@ -248,6 +255,8 @@ def finalize(state, reviewed):
             or row["assessment_status"] != source["assessment_status"]
         ):
             raise ValueError("Original assessment status missing or changed")
+        if row.get("source_coverage") != source["source_coverage"]:
+            raise ValueError("Source coverage missing or changed")
         status = row["status"]
         if source["status"] == "completed":
             if status not in ("completed", "invalid_output"):
@@ -283,6 +292,7 @@ def finalize(state, reviewed):
             "run": source["run"],
             "status": status,
             "assessment_status": source["assessment_status"],
+            "source_coverage": source["source_coverage"],
             "schema_valid": source["schema_valid"],
             "source_locations_valid": source["source_locations_valid"],
             "fabricated_data": (

@@ -108,6 +108,22 @@ Use the adjudicated outcome, including IN, for the outcome matrix and repeat
 agreement. Preserve the [evaluator's denominator rules](../scientific_benchmark/README.md#outcomes-and-denominators)
 and report undefined metrics as null.
 
+### M09 — Declared source coverage (approved 2026-12-16, evaluator v0.5)
+
+Compare declared assessed block IDs with all supplied block IDs for each
+completed run. Record full, partial or no coverage separately from the
+original assessment status. Preserve checkpoint responses unchanged.
+
+Apply M08 to fully covered runs. With partial or absent coverage, retain
+target matches and classification penalties on positives and any false
+alarm on negatives. Otherwise assign IN. Count unresolved positives against
+recall and exclude unresolved negatives from conditional specificity.
+Keep finding-level penalties and all planned denominators unchanged.
+
+Report counts by coverage level and the proportion of completed runs with
+partial or absent coverage. Do not infer semantic completeness from block IDs.
+A single-block fixture permits only full or absent declared coverage.
+
 ## 13. Scientific limitations
 
 Single-expert review cannot establish inter-reviewer agreement. Synthetic single-block excerpts cannot establish performance on full manuscripts, cross-block reasoning or real editorial submissions. Valid source locations alone cannot establish scientific correctness.
@@ -119,6 +135,5 @@ Single-expert review cannot establish inter-reviewer agreement. Synthetic single
 - Before reassessment, specify coverage and selection of cases, including corrected cases.
 - Before freezing, decide how exclusions affect dataset composition and whether replacements are permitted.
 - Before model evaluation, specify primary and secondary outcomes, uncertainty reporting and whether performance thresholds are needed. This protocol sets no performance thresholds.
-- **Open before the experiment** — The owner must decide how incomplete coverage of the supplied source material affects scoring. M08 defines how to handle recorded assessment statuses. It does not resolve this separate coverage question. Document the decision before freezing the scoring rules.
 
 Complete the single-expert review only after accounting for every case, completing the agreed reassessment, resolving discrepancies, verifying the freeze manifest and recording dated owner approval of the report. List any remaining evaluation decisions as pending. Report completion as **single-expert reference review**. Independent validation remains a separate requirement.

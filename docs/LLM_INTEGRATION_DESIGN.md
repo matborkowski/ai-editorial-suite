@@ -205,7 +205,7 @@ a known ID mixed with null. All-null IDs leave the model snapshot unknown.
 The [offline workflow](../scientific_benchmark/README.md#offline-adjudication-workflow)
 documents legacy limits and the separation between review and resumption.
 
-Evaluator v0.4 distinguishes technical status, original assessment status and
+Evaluator v0.5 distinguishes technical status, original assessment status and
 adjudicated target outcome. The [approved M08 rules](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md)
 exclude unresolved negative outcomes from conditional specificity. They
 retain positive misses in recall and count actual false alarms even in an
@@ -213,10 +213,7 @@ inconclusive assessment.
 
 The [owner's decision of 2026-12-13](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b)
 permits single-expert exploratory evaluation under the protocol before
-independent review. It grants no live API authorization. Before the
-experiment, the owner must decide how incomplete assessed-source coverage
-affects benchmark scoring. The screening report adjustment in Section 7
-and the approved M08 rules do not settle that question.
+independent review. It grants no live API authorization. Under M09 the evaluator uses declared block coverage independently of the screening report adjustment.
 
 ## 10. Error handling
 

@@ -227,3 +227,23 @@ def test_cli_exclusive_output_and_finalize(state, tmp_path, monkeypatch):
     )
     main()
     assert json.loads(output.read_text(encoding="utf-8"))[0]["adjudicated"]
+
+
+@pytest.mark.parametrize("level", ["partial", None, "none"])
+def test_review_cannot_change_coverage(state, level):
+    rows = reviewed_rows(state)
+    assert rows[0]["source_coverage"] == "full"
+    rows[0]["source_coverage"] = level
+    with pytest.raises(ValueError, match="coverage"):
+        finalize(state, rows)
+
+
+def test_empty_coverage_survives_review(state):
+    state["records"][0]["response"] = {
+        "status": "no_issues_detected",
+        "assessed_block_ids": [],
+        "findings": [],
+    }
+    rows = prepare(state)
+    rows[0].update(adjudicated=True, fabricated_data=False)
+    assert finalize(state, rows)[0]["source_coverage"] == "none"

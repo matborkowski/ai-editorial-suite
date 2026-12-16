@@ -110,14 +110,12 @@ The [preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md) records the h
 
 ## Scientific benchmark readiness
 
-The [scientific benchmark](scientific_benchmark/README.md) contains 20 development and 40 test excerpts. The offline integration tests cover a mocked provider, v3 checkpoint creation, human review records and evaluator v0.4. Adjudication can also read compatible v2 checkpoints. Evaluator v0.4 preserves the original assessment status and distinguishes inconclusive outcomes from clean negatives and technical failures.
+The [scientific benchmark](scientific_benchmark/README.md) contains 20 development and 40 test excerpts. The offline integration tests cover a mocked provider, v3 checkpoint creation, human review records and evaluator v0.5. Adjudication can also read compatible v2 checkpoints. Evaluator v0.5 preserves the original assessment status and distinguishes inconclusive outcomes from clean negatives and technical failures.
 
 Technical checks and the M001 smoke call establish no scientific performance.
 On 2026-12-13 the owner approved [Variant B](docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b).
 After complete owner reference review, reassessment and reconciliation,
-exploratory scoring may precede independent review. The owner must decide
-how incomplete assessed-source coverage affects scoring before the
-experiment. Follow the [benchmark prerequisites](scientific_benchmark/README.md#readiness-and-remaining-prerequisites)
+exploratory scoring may precede independent review. M09 requires full declared source coverage for clean negatives. Follow the [benchmark prerequisites](scientific_benchmark/README.md#readiness-and-remaining-prerequisites)
 and freeze the benchmark, scoring rules and experimental
 configuration before test execution.
 

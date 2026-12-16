@@ -5,7 +5,7 @@ import json
 from collections import Counter
 from pathlib import Path
 
-EVALUATOR_VERSION = "0.4"
+EVALUATOR_VERSION = "0.5"
 INCONCLUSIVE = ("insufficient_information", "not_assessed", "not_applicable")
 ASSESSMENT_STATUSES = ("issues_detected", "no_issues_detected", *INCONCLUSIVE)
 CLASSES = ("observed_issue", "missing_information", "no_issue")
@@ -122,9 +122,18 @@ def evaluate(truth, records, split="test", repeats=3):
             require(
                 assessment != "issues_detected", "Issues detected requires findings"
             )
+        coverage = r.get("source_coverage")
+        require(
+            coverage in ("full", "partial", "none"),
+            "Completed runs require source_coverage; regenerate from checkpoint",
+        )
+        require(coverage != "none" or not findings, "Findings require assessed blocks")
+        counts["coverage_" + coverage] += 1
         assessments[assessment] += 1
         inconclusive = assessment in INCONCLUSIVE
         counts["inconclusive_assessments"] += int(inconclusive)
+        # Keep M08 status statistics independent of M09 outcome handling.
+        inconclusive = inconclusive or coverage != "full"
         require(
             all(
                 (
@@ -182,6 +191,12 @@ def evaluate(truth, records, split="test", repeats=3):
     unavailable = counts["unusable_positive"]
     result = {
         "evaluator_version": EVALUATOR_VERSION,
+        "source_coverage_counts": {
+            level: counts["coverage_" + level] for level in ("full", "partial", "none")
+        },
+        "incomplete_coverage_rate": ratio(
+            counts["coverage_partial"] + counts["coverage_none"], counts["completed"]
+        ),
         "assessment_status_counts": dict(assessments),
         "inconclusive_assessment_rate": ratio(
             counts["inconclusive_assessments"], counts["completed"]

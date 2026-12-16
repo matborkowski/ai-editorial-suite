@@ -35,8 +35,7 @@ certify that reviewers have met these [requirements](../AGENTS.md).
    Decide how to handle exclusions and replacements (M03–M04). Follow
    the protocol's SHA-256 manifest and review completion requirements.
 3. Specify outcomes, uncertainty reporting and whether thresholds are needed
-   (M05–M07, M09). M08 is approved. Before the experiment, obtain the
-   owner's decision on scoring incomplete assessed-source coverage.
+   (M05-M07). M08 and M09 coverage rules are approved.
    Freeze the benchmark, scoring rules and experimental configuration
    before test execution. Never tune on the test split.
 4. Verify final review and CI for the experiment revision, the
@@ -57,7 +56,7 @@ Single-block excerpts do not test long-document coverage, cross-block references
 
 AI-assisted scientific review: all 60 excerpts inspected; nine flagged and revised (M007, M012, M028, M031, M037, M038, M039, M040, M057). No labels or splits changed. Independent human review remains pending. Score target-issue detection separately from classification and additional valid findings; missing-information claims apply only to supplied material. Invalid provider outputs must be counted separately and not silently excluded. No API calls were used for this fixture-review stage. Do not treat the current holdout as independently blinded to its designers.
 
-## Offline evaluator — v0.4
+## Offline evaluator — v0.5
 
 `evaluation.py` consumes a human-adjudicated record for every planned case/run. It does not call an API or compare free-text findings automatically. Start with the records template for the selected split. `not_run` is an explicit placeholder, not a negative result. Do not mix development and test runs. A completed record has this shape (illustrative only):
 
@@ -74,12 +73,27 @@ original response status. The adjudicator must keep this field unchanged,
 including null when no response exists. A response rejected as `invalid_output`
 retains its original status if available but contributes no scored findings.
 
-Evaluator v0.4 rejects completed records with missing, null or unknown
+Evaluator v0.5 rejects completed records with missing, null or unknown
 `assessment_status`. Regenerate the draft from the original v2 or v3
 checkpoint, verify the decisions against the original findings and finalize
 again. Without the original status, leave the result unscored. Never infer
 it from an empty finding list. Older noncompleted records and unexecuted
 templates can omit the field. Keep v0.3 reports separate from v0.4 results.
+
+### M09 declared source coverage
+
+Regenerate older completed records from the original checkpoint. Keep prior
+reports separate. The reviewer cannot change source_coverage. Adjudication
+compares assessed_block_ids with the supplied block IDs. Full equality yields
+full, a nonempty proper subset yields partial, and an empty set yields none.
+Missing declarations default to an empty set in the response schema.
+These labels describe the model's declaration, not reading quality.
+
+For completed runs, source_coverage_counts reports all three levels.
+incomplete_coverage_rate divides partial plus none by all completed runs.
+The M08 status rate remains separate. With incomplete coverage, retain a
+positive target match or negative false alarm. Otherwise assign IN, including
+when the model declares no issues. Never award a clean negative in that case.
 
 ### Outcomes and denominators
 
@@ -93,7 +107,7 @@ runs. Under [M08](../docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md),
   count an inconclusive outcome (`IN`) in `inconclusive_positive` or a conclusive
   miss in `missed_issue`. Both reduce completed and end-to-end recall.
 - On a negative case, any false alarm takes precedence and increments
-  `negative_false_alarm_runs` once. Otherwise an inconclusive assessment
+  `negative_false_alarm_runs` once. Otherwise an inconclusive assessment or incomplete coverage
   increments `inconclusive_negative` (`IN`). Only the remainder are clean
   negatives. Additional valid findings do not count as alarms.
 - `specificity_completed` divides clean negatives by clean negatives plus
@@ -157,9 +171,7 @@ Completed records preserve structured responses, execution provenance,
 estimated cost and usage. Unknown cache and reasoning counts remain null.
 The runner records the original service response. The separate
 `ScreeningPipeline` report adjustment for incomplete source coverage
-does not run here. Verify assessed coverage during human review. The
-screening adjustment does not determine the benchmark scoring rule for
-incomplete coverage. This decision remains open before the experiment.
+does not run here. Adjudication and scoring apply M09 separately.
 
 
 ## Offline adjudication workflow
