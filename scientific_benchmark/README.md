@@ -223,3 +223,43 @@ keeping every repeat together. Each interval uses the linearly interpolated
 2.5th and 97.5th percentiles of defined values only. See `bootstrap.intervals`
 for bounds and undefined counts per metric. All-undefined bounds are null.
 These intervals describe the synthetic case mix and establish no pass threshold.
+
+### M17 - Single-expert class agreement
+
+Only after saving all selected R2 judgments, prepare a private JSON file
+outside version control for each split. Transcribe the original unaided
+class before discussion from each round. Never substitute the agreed
+reference class. Document reconstructed labels, earlier feedback and
+uncertain exposure separately. If an initial class cannot be established,
+record the gap and resolve it before analysis. Do not silently drop IDs.
+
+Example structure with illustrative labels and dates only:
+
+```json
+{
+  "split": "development",
+  "selected": ["M001"],
+  "r1": [{"case_id":"M001","label":"no_issue","date":"2026-12-16","reviewer":"owner","source_version":"v1","criteria_version":"1"}],
+  "r2": [{"case_id":"M001","label":"observed_issue","date":"2026-12-23","reviewer":"owner","source_version":"v1","criteria_version":"1"}]
+}
+```
+
+Copy the full prespecified ID list from the R2 plan into selected. R1 may
+include the rest of that split. R2 must match the selection exactly.
+Use actual assessment dates and verify seven full days have elapsed
+before reassessment. The tool checks calendar dates and declared metadata
+only. It cannot verify masking, timestamps or the original source bytes.
+
+```powershell
+python -m scientific_benchmark.agreement "$HOME/.aes-private/development-pairs.json" "$HOME/.aes-private/development-agreement.json"
+```
+
+Use a new private output path for each report. Rows represent R1 and
+columns R2. Observed agreement is the matching fraction. Expected
+agreement is the sum of products of corresponding marginal proportions.
+Unweighted Cohen's kappa is (observed - expected) / (1 - expected),
+reported as null when expected agreement is one. Interpret descriptively
+alongside counts and class imbalance. No pass threshold applies.
+Compare evidence, rationale and disposition manually even for matching
+classes. Resolve and log discrepancies under protocol section 9 before
+freezing. This measures within-reviewer consistency only.
