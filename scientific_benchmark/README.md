@@ -159,6 +159,29 @@ synthetic API request, journal configuration, split, checkpoint path and
 positive call limit. The service owns [reservations and settlement](../docs/API_BUDGET_CONTROL.md).
 Use one persistent ledger and a private checkpoint directory outside Git.
 
+### M20.4 - Approved execution limits
+
+Before requesting authorization, use offline preview(service, ...) with
+config, split, checkpoint, repeats, manifest (path), manifest_pin (trusted
+SHA-256), total_calls (cumulative for this split) and max_pln (positive
+Decimal). Review the returned identity, plan pin, maximum and available
+funds. Verify model access, cache prices, provider balance and scientific
+approval separately. No preview or digest grants permission to dispatch.
+
+Keep the approved pin independently. Pass it unchanged as approved_pin
+to run() with the same arguments, request and a positive per-batch
+max_calls. Never regenerate approval automatically on resume. Each start
+checks the freeze and exact case bytes. References stay local. The entire
+approved allocation must fit max_pln at the configured reservation rate.
+Remaining calls must fit the shared ledger. This check does not lock funds
+for future calls. Per-call budget controls still apply.
+
+Keep one checkpoint per approved plan with its adjacent .guard file.
+A missing or stale companion blocks resumption. Stop and reconcile on
+failure. The guard detects accidental single-file rollback, not joint
+restoration or deletion of both files. Retain both and the shared ledger.
+Older checkpoints remain reviewable but cannot resume under M20.4.
+
 The runner writes v3. Resume requires exact identity agreement, including
 split, repetitions, model, prompt and schema versions, journal digest, dataset
 digest, provider settings, budget, prices and ledger path digest. The case
@@ -295,7 +318,7 @@ python -m scientific_benchmark.freeze verify "$HOME/.aes-private/dataset-v1.json
 if ($LASTEXITCODE -ne 0) { throw "Stop and investigate the integrity failure" }
 ```
 
-This standalone check does not run automatically in the runner or scorer.
+Programmatic run() repeats this verification. Scoring still requires a separate check.
 Stop on any error, document the investigation and preserve prior versions.
 Review and version corrections separately. Link the pin to a separate fixed
 experiment record covering model, prompt, schema, generation settings,

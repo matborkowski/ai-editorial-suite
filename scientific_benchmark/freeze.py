@@ -119,6 +119,8 @@ def verify(root, path, pin):
     for field, value in current.items():
         require(saved[field] == value, f"Frozen benchmark mismatch: {field}")
 
+    return saved
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)

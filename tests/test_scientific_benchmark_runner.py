@@ -8,7 +8,7 @@ import pytest
 
 from scientific_benchmark import benchmark_runner
 from scientific_benchmark.adjudication import finalize, prepare
-from scientific_benchmark.benchmark_runner import load_cases, run, to_context
+from scientific_benchmark.benchmark_runner import load_cases, to_context
 from scientific_benchmark.evaluation import evaluate
 from src.editorial_pipeline.privacy_models import DataClassification, ProcessingRequest
 from src.editorial_pipeline.screening.budget_controller import (
@@ -28,8 +28,28 @@ from src.editorial_pipeline.screening.provider_registry import (
 from src.editorial_pipeline.screening_models import AssessmentStatus, JournalConfig
 
 
+def approved(service, **options):
+    plan = {k: v for k, v in options.items() if k not in ("request", "max_calls")}
+    plan.setdefault(
+        "total_calls", len(load_cases(plan["split"])) * plan.get("repeats", 3)
+    )
+    return dict(
+        options,
+        total_calls=plan["total_calls"],
+        approved_pin=benchmark_runner.preview(service, **plan)["pin"],
+    )
+
+
+def run(service, **options):
+    return benchmark_runner.run(service, **approved(service, **options))
+
+
 @pytest.fixture
-def env(tmp_path):
+def env(tmp_path, monkeypatch):
+    freeze = benchmark_runner.freeze
+    monkeypatch.setattr(freeze, "revision", lambda root: "a" * 40)
+    manifest = tmp_path / "manifest.json"
+    pin = freeze.create(freeze.ROOT, manifest, "fixture")
     client = Mock()
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
@@ -78,6 +98,9 @@ def env(tmp_path):
             split="development",
             checkpoint=tmp_path / "checkpoint.json",
             max_calls=1,
+            manifest=manifest,
+            manifest_pin=pin,
+            max_pln=Decimal("100"),
         ),
     )
 
@@ -155,6 +178,19 @@ def test_v3_checkpoint_through_adjudication_and_evaluation(
             )
         )
     )
+    # These two isolated adapter fixtures use a single custom block.
+    freeze = benchmark_runner.freeze
+    monkeypatch.setattr(
+        freeze,
+        "verify",
+        lambda *args: {
+            "sha256": {
+                "scientific_benchmark/development_cases.json": freeze.digest(
+                    (tmp_path / "development_cases.json").read_bytes()
+                )
+            }
+        },
+    )
     run(env.service, **env.options, repeats=1)
     env.client.responses.parse.assert_called_once()
     path = env.options["checkpoint"]
@@ -193,6 +229,19 @@ def test_inconclusive_negative_from_runner_to_report(env, tmp_path, monkeypatch)
     )
     env.client.responses.parse.return_value.output_parsed = LLMAssessmentResponse(
         status=AssessmentStatus.INSUFFICIENT_INFORMATION, assessed_block_ids=("b001",)
+    )
+    # These two isolated adapter fixtures use a single custom block.
+    freeze = benchmark_runner.freeze
+    monkeypatch.setattr(
+        freeze,
+        "verify",
+        lambda *args: {
+            "sha256": {
+                "scientific_benchmark/development_cases.json": freeze.digest(
+                    (tmp_path / "development_cases.json").read_bytes()
+                )
+            }
+        },
     )
     run(env.service, **env.options, repeats=1)
     state = json.loads(env.options["checkpoint"].read_bytes())
@@ -424,7 +473,8 @@ def test_no_implicit_call_limit(env):
     ],
 )
 def test_changed_experiment_settings_block_resume(env, target, field, value):
-    run(env.service, **env.options)
+    opts = approved(env.service, **env.options)
+    benchmark_runner.run(env.service, **opts)
     if target == "provider":
         setattr(env.service._provider, field, value)
     elif target == "service":
@@ -437,7 +487,7 @@ def test_changed_experiment_settings_block_resume(env, target, field, value):
     else:
         setattr(env.budget, field, value)
     with pytest.raises(ValueError, match="identity"):
-        run(env.service, **env.options)
+        benchmark_runner.run(env.service, **opts)
     assert env.client.responses.parse.call_count == 1
 
 
@@ -548,3 +598,53 @@ def test_cache_price_change_blocks_resume(env, field, value):
         run(env.service, **env.options)
 
     assert env.client.responses.parse.call_count == 1
+
+
+def test_guard_cumulative_limit_and_rollback(env):
+    opts = approved(env.service, **env.options, total_calls=2)
+    path = opts["checkpoint"]
+    benchmark_runner.run(env.service, **opts)
+    old = path.read_bytes()
+    for _ in range(2):
+        benchmark_runner.run(env.service, **dict(opts, max_calls=5))
+    assert env.client.responses.parse.call_count == 2
+    path.write_bytes(old)
+    with pytest.raises(ValueError, match="rollback"):
+        benchmark_runner.run(env.service, **opts)
+    assert env.client.responses.parse.call_count == 2
+
+
+def test_guard_rejects_changed_plan_and_manifest(env):
+    opts = approved(env.service, **env.options, total_calls=2)
+    for change in (
+        dict(total_calls=3),
+        dict(max_pln=Decimal("50")),
+        dict(repeats=1),
+        dict(checkpoint=opts["checkpoint"].with_name("other")),
+    ):
+        with pytest.raises(ValueError, match="identity"):
+            benchmark_runner.run(env.service, **dict(opts, **change))
+    opts["manifest"].write_bytes(b"changed")
+    with pytest.raises(ValueError, match="SHA-256"):
+        benchmark_runner.run(env.service, **opts)
+    env.client.responses.parse.assert_not_called()
+
+
+def test_guard_insufficient_funds(env):
+    for changes in (
+        dict(max_pln=Decimal("0.001")),
+        dict(max_pln=Decimal("NaN")),
+        dict(total_calls=True),
+        dict(total_calls=61),
+    ):
+        with pytest.raises(ValueError):
+            run(env.service, **dict(env.options, **changes))
+    env.budget.config = replace(env.budget.config, limit_pln=Decimal("1"))
+    with pytest.raises(ValueError, match="budget"):
+        run(env.service, **env.options)
+    env.client.responses.parse.assert_not_called()
+
+
+def test_guard_rechecks_case_bytes(env):
+    with pytest.raises(ValueError, match="bytes"):
+        load_cases("development", expected_hash="0" * 64)

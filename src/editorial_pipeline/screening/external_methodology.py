@@ -105,6 +105,15 @@ class ExternalMethodologyService:
             },
         }
 
+    def benchmark_budget(self) -> tuple[Decimal, Decimal]:
+        """Same bounds as assess(), without reserving funds."""
+        return (
+            self._budget.estimate_pln(
+                self._input_token_bound, self._provider.max_output_tokens
+            ),
+            self._budget.remaining_pln,
+        )
+
     def _settle_usage(
         self,
         reservation: BudgetReservation,
