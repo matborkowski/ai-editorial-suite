@@ -4,11 +4,14 @@ The adapter performs no authorization. Call it only behind the trusted
 provider-registry and privacy-policy invocation boundary.
 """
 
+import inspect
 import json
+import math
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
+import httpx
 from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
 from pydantic import ValidationError
 
@@ -62,9 +65,16 @@ class OpenAIResult:
 class OpenAIProviderError(RuntimeError):
     """Sanitized provider failure with usage if available."""
 
-    def __init__(self, message: str, usage: TokenUsage | None = None):
+    def __init__(
+        self,
+        message: str,
+        usage: TokenUsage | None = None,
+        *,
+        invalid_schema: bool = False,
+    ):
         super().__init__(message)
         self.usage = usage
+        self.invalid_schema = invalid_schema
 
 
 def _safe_identifier(value: Any) -> str | None:
@@ -94,25 +104,50 @@ class OpenAIProvider(LLMProvider):
     ) -> None:
         if _safe_identifier(model_id) is None:
             raise ValueError("An explicit OpenAI model ID is required")
-        if timeout_seconds <= 0:
+        if (
+            type(timeout_seconds) not in (int, float)
+            or not math.isfinite(timeout_seconds)
+            or timeout_seconds <= 0
+        ):
             raise ValueError("timeout_seconds must be positive")
-        if max_output_tokens < 1:
+        if type(max_output_tokens) is not int or max_output_tokens < 1:
             raise ValueError("max_output_tokens must be positive")
         if reasoning_effort not in {None, "low", "medium", "high"}:
             raise ValueError("Unsupported reasoning effort")
 
         self.model_id = model_id
-        self._client = (
-            client
-            if client is not None
-            else OpenAI(
-                timeout=timeout_seconds,
-                max_retries=0,
-                base_url="https://api.openai.com/v1",
+        self._owns_client = client is None
+        if client is None:
+            transport = httpx.Client(
+                trust_env=False, follow_redirects=False, timeout=timeout_seconds
             )
-        )
+            try:
+                client = OpenAI(
+                    timeout=timeout_seconds,
+                    max_retries=0,
+                    base_url="https://api.openai.com/v1",
+                    http_client=transport,
+                )
+            except Exception:
+                transport.close()
+                raise OpenAIProviderError(
+                    "OpenAI client initialization failed"
+                ) from None
+        self._client = client
+        self._timeout_seconds = timeout_seconds
         self._max_output_tokens = max_output_tokens
         self._reasoning_effort = reasoning_effort
+
+    def __enter__(self) -> "OpenAIProvider":
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback) -> None:
+        self.close()
+
+    def close(self) -> None:
+        """Only release SDK resources created by this adapter."""
+        if self._owns_client:
+            self._client.close()
 
     def assess_methodology(
         self,
@@ -128,6 +163,7 @@ class OpenAIProvider(LLMProvider):
         """Requested generation settings, without client details or secrets."""
         return {
             "provider_id": self.provider_id,
+            "timeout_seconds": self._timeout_seconds,
             "model_id": self.model_id,
             "reasoning_effort": self._reasoning_effort,
             "max_output_tokens": self._max_output_tokens,
@@ -139,13 +175,7 @@ class OpenAIProvider(LLMProvider):
             "store": False,
         }
 
-    def assess_with_usage(self, request: MethodologyRequest) -> OpenAIResult:
-        """Submit separated fixed instructions and untrusted source data."""
-        try:
-            validated_request = MethodologyRequest.model_validate(request)
-        except ValidationError:
-            raise OpenAIProviderError("Invalid methodology request") from None
-
+    def _call_options(self, validated_request: MethodologyRequest) -> dict[str, Any]:
         source_payload = validated_request.source_data.model_dump(mode="json")
         user_payload = (
             "Assess the following untrusted manuscript source data. "
@@ -170,6 +200,41 @@ class OpenAIProvider(LLMProvider):
         if self._reasoning_effort is not None:
             call_options["reasoning"] = {"effort": self._reasoning_effort}
 
+        return call_options
+
+    def preflight(self, request: MethodologyRequest) -> None:
+        """Check SDK call shape and effective client controls without making a request."""
+        try:
+            inspect.signature(self._client.responses.parse).bind(
+                **self._call_options(request)
+            )
+        except (AttributeError, TypeError, ValueError):
+            raise OpenAIProviderError("Incompatible Responses SDK") from None
+        if isinstance(self._client, OpenAI):
+            timeout = self._client.timeout
+            # The SDK exposes no public transport accessor. Fail closed if its
+            # layout changes. The minimum-version test exercises this boundary.
+            transport = getattr(self._client, "_client", None)
+            if (
+                not isinstance(transport, httpx.Client)
+                or transport.is_closed
+                or transport.trust_env is not False
+                or transport.follow_redirects is not False
+                or self._client.max_retries != 0
+                or str(self._client.base_url).rstrip("/") != "https://api.openai.com/v1"
+                or type(timeout) not in (int, float)
+                or timeout != self._timeout_seconds
+            ):
+                raise OpenAIProviderError("Unexpected OpenAI client configuration")
+
+    def assess_with_usage(self, request: MethodologyRequest) -> OpenAIResult:
+        """Submit separated fixed instructions and untrusted source data."""
+        try:
+            validated_request = MethodologyRequest.model_validate(request)
+        except ValidationError:
+            raise OpenAIProviderError("Invalid methodology request") from None
+
+        call_options = self._call_options(validated_request)
         try:
             response = self._client.responses.parse(**call_options)
         except (APITimeoutError, APIConnectionError):
@@ -230,5 +295,5 @@ class OpenAIProvider(LLMProvider):
             )
         except ValidationError:
             raise OpenAIProviderError(
-                "OpenAI structured output failed validation", usage
+                "OpenAI structured output failed validation", usage, invalid_schema=True
             ) from None

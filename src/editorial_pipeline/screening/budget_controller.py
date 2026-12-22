@@ -17,6 +17,14 @@ class BudgetError(RuntimeError):
     """Sanitized budget-control failure."""
 
 
+class BudgetOverrun(BudgetError):
+    """Settlement succeeded, but future dispatch must stop."""
+
+    def __init__(self, actual_pln: Decimal):
+        self.actual_pln = actual_pln
+        super().__init__("Actual cost exceeded reservation; reconciliation required")
+
+
 @dataclass(frozen=True)
 class TokenPrice:
     input_usd_per_million: Decimal
@@ -73,6 +81,7 @@ class BudgetConfig:
 class BudgetReservation:
     reservation_id: str
     reserved_pln: Decimal
+    config: BudgetConfig
 
 
 def _money(value: Decimal) -> Decimal:
@@ -86,28 +95,71 @@ class BudgetController:
     All processes sharing this budget must use the same database path.
     """
 
-    def __init__(self, database_path: str | Path, config: BudgetConfig):
+    def __init__(
+        self, database_path: str | Path, config: BudgetConfig, *, create: bool = True
+    ):
         self.database_path = str(database_path)
         self.config = config
-        Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
-            connection.execute(
-                """
-                CREATE TABLE IF NOT EXISTS budget_entries (
-                    reservation_id TEXT PRIMARY KEY,
-                    reserved_pln TEXT NOT NULL,
-                    actual_pln TEXT,
-                    status TEXT NOT NULL CHECK (
-                        status IN ('reserved', 'settled', 'uncertain')
-                    ),
-                    input_tokens INTEGER NOT NULL,
-                    output_tokens INTEGER NOT NULL
-                )
-                """
-            )
+        if create:
+            Path(self.database_path).parent.mkdir(parents=True, exist_ok=True)
+        try:
+            with self._connect(initialize=create) as connection:
+                if create:
+                    self._initialize(connection)
+                self._ledger_id = self._read_identity(connection)
+        except sqlite3.Error:
+            raise BudgetError("Budget ledger unavailable or not initialized") from None
 
-            self._migrate_schema(connection)
+    @classmethod
+    def open_existing(cls, database_path: str | Path, config: BudgetConfig):
+        """Open an initialized ledger without creating or migrating any tables."""
+        return cls(database_path, config, create=False)
+
+    @property
+    def ledger_id(self) -> str:
+        return self._ledger_id
+
+    @staticmethod
+    def _read_identity(connection) -> str:
+        row = connection.execute(
+            "SELECT ledger_id FROM budget_identity WHERE id = 1"
+        ).fetchone()
+        if row is None or not isinstance(row[0], str) or not row[0]:
+            raise BudgetError("Missing budget ledger identity")
+        return row[0]
+
+    def _initialize(self, connection):
+        connection.execute(
+            """
+            CREATE TABLE IF NOT EXISTS budget_entries (
+                reservation_id TEXT PRIMARY KEY,
+                reserved_pln TEXT NOT NULL,
+                actual_pln TEXT,
+                status TEXT NOT NULL CHECK (
+                    status IN ('reserved', 'settled', 'uncertain')
+                ),
+                input_tokens INTEGER NOT NULL,
+                output_tokens INTEGER NOT NULL
+            )
+            """
+        )
+
+        self._migrate_schema(connection)
+
+        connection.execute(
+            "CREATE TABLE IF NOT EXISTS budget_identity ("
+            "id INTEGER PRIMARY KEY CHECK(id = 1), ledger_id TEXT NOT NULL)"
+        )
+        connection.execute(
+            "INSERT OR IGNORE INTO budget_identity VALUES (1, ?)", (str(uuid.uuid4()),)
+        )
+        connection.execute(
+            """CREATE TABLE IF NOT EXISTS benchmark_attempts (
+                plan_pin TEXT NOT NULL, case_id TEXT NOT NULL, repetition INTEGER NOT NULL,
+                reservation_id TEXT NOT NULL UNIQUE REFERENCES budget_entries(reservation_id),
+                PRIMARY KEY (plan_pin, case_id, repetition)
+            )"""
+        )
 
     @staticmethod
     def _migrate_schema(connection):
@@ -142,12 +194,45 @@ class BudgetController:
             )
 
     @contextmanager
-    def _connect(self):
-        """Close the connection after transaction commit or rollback."""
-        with closing(sqlite3.connect(self.database_path, timeout=30)) as connection:
+    def _connect(self, *, initialize=False):
+        """Check the identity in the transaction used for each operation."""
+        uri = Path(self.database_path).resolve().as_uri()
+        mode = "rwc" if initialize else "rw"
+        with closing(
+            sqlite3.connect(f"{uri}?mode={mode}", timeout=30, uri=True)
+        ) as connection:
             with connection:
-                connection.execute("PRAGMA busy_timeout = 30000")
+                connection.execute("PRAGMA foreign_keys = ON")
+                connection.execute("BEGIN IMMEDIATE")
+                if (
+                    hasattr(self, "_ledger_id")
+                    and self._read_identity(connection) != self.ledger_id
+                ):
+                    raise BudgetError("Budget ledger identity changed")
                 yield connection
+
+    def verify_attempts(
+        self, plan_pin: str, expected: dict[tuple[str, int], tuple[str, str]]
+    ) -> None:
+        """Require one dispatched, settled ledger item per completed run, in both directions."""
+        try:
+            with self._connect() as connection:
+                rows = connection.execute(
+                    """SELECT a.case_id, a.repetition, a.reservation_id, e.actual_pln,
+                              e.status, e.dispatch_started
+                       FROM benchmark_attempts a LEFT JOIN budget_entries e
+                       ON a.reservation_id = e.reservation_id WHERE a.plan_pin = ?""",
+                    (plan_pin,),
+                ).fetchall()
+        except sqlite3.Error:
+            raise BudgetError("Cannot verify benchmark ledger history") from None
+        if len(rows) != len(expected) or any(
+            status != "settled"
+            or started != 1
+            or expected.get((case_id, number)) != (rid, actual)
+            for case_id, number, rid, actual, status, started in rows
+        ):
+            raise BudgetError("Benchmark ledger history mismatch")
 
     def estimate_pln(
         self,
@@ -236,9 +321,37 @@ class BudgetController:
 
         return total
 
+    def _requires_reconciliation(self, connection) -> bool:
+        rows = connection.execute(
+            "SELECT reserved_pln, actual_pln, status, dispatch_started FROM budget_entries"
+        )
+        return any(
+            status == "uncertain"
+            or (status == "reserved" and started == 1)
+            or (
+                status == "settled"
+                and self._validate_money(actual) > self._validate_money(reserved)
+            )
+            for reserved, actual, status, started in rows
+        )
+
+    def availability(self) -> tuple[Decimal, bool]:
+        """Balance and dispatch block from one ledger snapshot."""
+        try:
+            with self._connect() as connection:
+                remaining = self.config.limit_pln - self._committed_total(connection)
+                return remaining, self._requires_reconciliation(connection)
+        except (sqlite3.Error, InvalidOperation):
+            raise BudgetError("Budget ledger could not be read") from None
+
     def reserve(
-        self, *, input_tokens: int, output_tokens: int | None = None
+        self,
+        *,
+        input_tokens: int,
+        output_tokens: int | None = None,
+        attempt: tuple[str, str, int] | None = None,
     ) -> BudgetReservation:
+        config = self.config
         output = (
             self.config.reserve_output_tokens
             if output_tokens is None
@@ -249,21 +362,7 @@ class BudgetController:
 
         try:
             with self._connect() as connection:
-                connection.execute("BEGIN IMMEDIATE")
-                rows = connection.execute(
-                    "SELECT reserved_pln, actual_pln, status, "
-                    "dispatch_started FROM budget_entries"
-                ).fetchall()
-                if any(
-                    status == "uncertain"
-                    or (status == "reserved" and started == 1)
-                    or (
-                        status == "settled"
-                        and self._validate_money(actual)
-                        > self._validate_money(reserved)
-                    )
-                    for reserved, actual, status, started in rows
-                ):
+                if self._requires_reconciliation(connection):
                     raise BudgetError("Budget ledger requires reconciliation")
                 committed = self._committed_total(connection)
                 if committed + amount > self.config.limit_pln:
@@ -277,38 +376,39 @@ class BudgetController:
                     """,
                     (reservation_id, str(amount), input_tokens, output),
                 )
+                if attempt is not None:
+                    connection.execute(
+                        "INSERT INTO benchmark_attempts VALUES (?, ?, ?, ?)",
+                        (*attempt, reservation_id),
+                    )
                 connection.commit()
         except (sqlite3.Error, InvalidOperation):
             raise BudgetError("Budget reservation could not be recorded") from None
 
-        return BudgetReservation(reservation_id, amount)
+        return BudgetReservation(reservation_id, amount, config)
 
     def begin_dispatch(self, reservation: BudgetReservation) -> None:
         """Persist dispatch intent before any external request."""
         try:
             with self._connect() as connection:
-                connection.execute("BEGIN IMMEDIATE")
-
-                rows = connection.execute(
-                    "SELECT reserved_pln, actual_pln, status, "
-                    "dispatch_started FROM budget_entries"
-                ).fetchall()
-
-                if any(
-                    status == "uncertain"
-                    or (status == "reserved" and started == 1)
-                    or (
-                        status == "settled"
-                        and self._validate_money(actual)
-                        > self._validate_money(reserved)
-                    )
-                    for reserved, actual, status, started in rows
-                ):
+                if self._requires_reconciliation(connection):
                     raise BudgetError("Budget ledger requires reconciliation")
 
                 if self._committed_total(connection) > self.config.limit_pln:
                     raise BudgetError("Project API budget limit would be exceeded")
 
+                row = connection.execute(
+                    "SELECT input_tokens, output_tokens, reserved_pln FROM budget_entries WHERE reservation_id = ?",
+                    (reservation.reservation_id,),
+                ).fetchone()
+                if row is None:
+                    raise BudgetError("Budget reservation is not active")
+                if (
+                    reservation.config != self.config
+                    or self._validate_money(row[2]) != reservation.reserved_pln
+                    or self.estimate_pln(row[0], row[1]) != reservation.reserved_pln
+                ):
+                    raise BudgetError("Budget reservation pricing changed")
                 cursor = connection.execute(
                     """
                     UPDATE budget_entries
@@ -338,6 +438,8 @@ class BudgetController:
         cache_write_tokens: int | None = None,
         reasoning_tokens: int | None = None,
     ) -> Decimal:
+        if reservation.config != self.config:
+            raise BudgetError("Budget reservation pricing changed")
         actual = self.estimate_pln(
             input_tokens,
             output_tokens,
@@ -354,7 +456,6 @@ class BudgetController:
 
         try:
             with self._connect() as connection:
-                connection.execute("BEGIN IMMEDIATE")
                 row = connection.execute(
                     "SELECT status, reserved_pln FROM budget_entries WHERE reservation_id = ?",
                     (reservation.reservation_id,),
@@ -392,9 +493,7 @@ class BudgetController:
             raise BudgetError("Actual API usage could not be recorded") from None
 
         if actual > Decimal(row[1]):
-            raise BudgetError(
-                "Actual cost exceeded reservation; reconciliation required"
-            )
+            raise BudgetOverrun(actual)
 
         return actual
 

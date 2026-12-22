@@ -1,12 +1,16 @@
 import json
+from copy import deepcopy
 from dataclasses import replace
 from decimal import Decimal
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
+import httpx
 import pytest
+from openai import OpenAI
 
-from scientific_benchmark import benchmark_runner
+from scientific_benchmark import adjudication, benchmark_runner, evaluation, report
 from scientific_benchmark.adjudication import finalize, prepare
 from scientific_benchmark.benchmark_runner import load_cases, to_context
 from scientific_benchmark.evaluation import evaluate
@@ -14,6 +18,7 @@ from src.editorial_pipeline.privacy_models import DataClassification, Processing
 from src.editorial_pipeline.screening.budget_controller import (
     BudgetConfig,
     BudgetController,
+    BudgetError,
     TokenPrice,
 )
 from src.editorial_pipeline.screening.external_methodology import (
@@ -319,7 +324,10 @@ def test_historical_checkpoint_versions_are_not_interchangeable(env):
         prepare(state)
     for key in ("cached_tokens", "cache_write_tokens", "reasoning_tokens"):
         del state["records"][0][key]
-    assert prepare(state) == expected
+    historical = prepare(state)
+    for old, current in zip(historical, expected, strict=True):
+        assert old.pop("provenance") != current.pop("provenance")
+        assert old == current
 
 
 @pytest.fixture(params=[2, 3])
@@ -648,3 +656,526 @@ def test_guard_insufficient_funds(env):
 def test_guard_rechecks_case_bytes(env):
     with pytest.raises(ValueError, match="bytes"):
         load_cases("development", expected_hash="0" * 64)
+
+
+def preview_options(env):
+    return {
+        k: v for k, v in env.options.items() if k not in ("request", "max_calls")
+    } | {"total_calls": 2}
+
+
+@pytest.mark.parametrize("repeats", [False, True, 0, -1, 1.5, "3"])
+def test_bad_repeat_count_rejected_before_preview(env, repeats):
+    with pytest.raises(ValueError, match="repeats"):
+        benchmark_runner.preview(env.service, **preview_options(env), repeats=repeats)
+
+
+@pytest.mark.parametrize(
+    "restore", ["fresh", "old_snapshot", "paired_rollback", "missing_files", "complete"]
+)
+def test_ledger_and_checkpoint_must_agree_on_resume(env, restore):
+    opts = approved(env.service, **env.options, total_calls=3)
+    path = Path(env.budget.database_path)
+    initial = path.read_bytes()
+    checkpoint = opts["checkpoint"]
+    guard = checkpoint.with_suffix(".json.guard")
+    benchmark_runner.run(env.service, **opts)
+    first = checkpoint.read_bytes(), guard.read_bytes()
+    benchmark_runner.run(env.service, **opts)
+    if restore == "fresh":
+        path.rename(path.with_suffix(".backup"))
+        env.service._budget = BudgetController(path, env.budget.config)
+        preview = benchmark_runner.preview(
+            env.service, **(preview_options(env) | {"total_calls": 3})
+        )
+        assert preview["budget_ready"] is False
+        assert preview["pending_calls"] is None
+        with pytest.raises(ValueError, match="identity"):
+            benchmark_runner.run(env.service, **opts)
+    else:
+        if restore == "old_snapshot":
+            path.write_bytes(initial)
+        elif restore == "paired_rollback":
+            checkpoint.write_bytes(first[0])
+            guard.write_bytes(first[1])
+        elif restore == "missing_files":
+            checkpoint.unlink()
+            guard.unlink()
+        env.service._budget = BudgetController.open_existing(path, env.budget.config)
+        assert env.service._budget.ledger_id == env.budget.ledger_id
+        if restore == "complete":
+            state = benchmark_runner.run(env.service, **opts)
+            assert state["run_status"] == "completed"
+            assert len({r["reservation_id"] for r in state["records"]}) == 3
+            assert env.client.responses.parse.call_count == 3
+            return
+        with pytest.raises(BudgetError, match="history"):
+            benchmark_runner.run(env.service, **opts)
+    assert env.client.responses.parse.call_count == 2
+
+
+def test_preview_separates_positive_balance_and_dispatch_block(env):
+    reservation = env.budget.reserve(input_tokens=5)
+    env.budget.mark_uncertain(reservation)
+    preview = benchmark_runner.preview(env.service, **preview_options(env))
+    assert Decimal(preview["remaining_pln"]) > Decimal(preview["maximum_pln"])
+    assert preview["budget_ready"] is False
+    assert preview["requires_reconciliation"] is True
+    with pytest.raises(ValueError, match="reconciliation"):
+        run(env.service, **env.options)
+    env.client.responses.parse.assert_not_called()
+
+
+def test_old_sdk_signature_stops_before_reservation_and_is_not_scored(env):
+    def incompatible(*, model):
+        pytest.fail("No call permitted")
+
+    env.client.responses.parse = incompatible
+    state = run(env.service, **env.options)
+    assert state["stop_reason"] == "client_preflight"
+    assert state["records"][0]["phase"] == "not_sent"
+    assert state["records"][0]["reservation_id"] is None
+    assert env.budget.availability() == (Decimal("100"), False)
+    rows = prepare(state)
+    assert finalize(state, rows)[0]["status"] == "not_run"
+    rows[0].update(status="provider_error", adjudicated=True)
+    with pytest.raises(ValueError, match="Unexecuted"):
+        finalize(state, rows)
+    with pytest.raises(ValueError, match="Unresolved"):
+        run(env.service, **env.options)
+
+
+def test_guarded_error_and_read_only_crash_diagnosis(env, monkeypatch, capsys):
+    env.client.responses.parse.side_effect = TimeoutError("private message")
+    state = run(env.service, **env.options)
+    checkpoint = env.options["checkpoint"]
+    assert adjudication.read_checkpoint(checkpoint) == state
+    assert state["records"][0]["phase"] == "dispatch_unknown"
+    assert state["records"][0]["estimated_cost_pln"] is None
+    assert env.budget.availability()[1] is True
+    checkpoint.write_bytes(checkpoint.read_bytes() + b" ")
+    with pytest.raises(ValueError, match="guard"):
+        adjudication.read_checkpoint(checkpoint)
+    monkeypatch.setattr("sys.argv", ["adjudication", str(checkpoint), "--diagnose"])
+    adjudication.main()
+    assert json.loads(capsys.readouterr().out) == {
+        "unverified": True,
+        "records": 1,
+        "unresolved": 1,
+    }
+    env.client.responses.parse.assert_called_once()
+
+
+def test_last_call_model_change_takes_precedence_over_limit(env):
+    opts = approved(env.service, **env.options, total_calls=2)
+    assert benchmark_runner.run(env.service, **opts)["run_status"] == "paused"
+    env.client.responses.parse.return_value.model = "different"
+    state = benchmark_runner.run(env.service, **opts)
+    assert state["run_status"] == "stopped"
+    assert state["stop_reason"] == "model_changed"
+    assert adjudication.read_checkpoint(opts["checkpoint"]) == state
+    with pytest.raises(ValueError, match="model changed"):
+        prepare(state)
+
+
+def test_review_without_findings_binds_complete_checkpoint(env):
+    state = run(env.service, **env.options)
+    rows = prepare(state)
+    rows[0].update(adjudicated=True, fabricated_data=False)
+    assert rows[0]["findings"] == []
+    changed = deepcopy(state)
+    changed["records"][0]["response"]["summary"] = "Different answer."
+    with pytest.raises(ValueError, match="provenance"):
+        finalize(changed, rows)
+    other = run(
+        env.service,
+        **dict(
+            env.options, checkpoint=env.options["checkpoint"].with_name("other.json")
+        ),
+    )
+    with pytest.raises(ValueError, match="provenance"):
+        finalize(other, rows)
+
+
+@pytest.mark.parametrize("cause", ["output_guard", "invalid_schema"])
+def test_rejection_before_location_check_is_unknown(env, monkeypatch, cause):
+    if cause == "output_guard":
+
+        def reject(*args):
+            raise ValueError("private error")
+
+        monkeypatch.setattr(
+            "src.editorial_pipeline.screening.external_methodology.LLMOutputGuard.validate",
+            reject,
+        )
+    else:
+        env.client.responses.parse.return_value.output_parsed = {
+            "status": "private error"
+        }
+    state = run(env.service, **env.options)
+    row = prepare(state)[0]
+    assert state["stop_reason"] == cause
+    assert row["schema_valid"] is (cause != "invalid_schema")
+    assert row["source_locations_valid"] is None
+    assert row["status"] == "invalid_output"
+    assert "private error" not in str(state)
+    assert (
+        Decimal(state["records"][0]["estimated_cost_pln"]) == env.budget.committed_pln
+    )
+
+
+@pytest.fixture
+def isolated_plan(env, tmp_path, monkeypatch):
+    """Use only fabricated references when testing end-to-end scoring."""
+    freeze = benchmark_runner.freeze
+    root = tmp_path / "synthetic"
+    folder = root / "scientific_benchmark"
+    folder.mkdir(parents=True)
+    (root / "docs").mkdir()
+    (root / "docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md").write_bytes(
+        b"# Protocol v1"
+    )
+    (folder / "evaluation.py").write_bytes(b"# evaluator")
+    refs = []
+    for split in freeze.SPLITS:
+        block = dict(block_id="b001", section="methods", text="Demo.")
+        cases = [dict(case_id=split, blocks=[block])]
+        (folder / f"{split}_cases.json").write_bytes(json.dumps(cases).encode())
+        refs.append(dict(case_id=split, split=split, expected_class="observed_issue"))
+    env.truth = folder / "ground_truth.json"
+    env.truth.write_bytes(json.dumps(refs).encode())
+    monkeypatch.setattr(benchmark_runner, "ROOT", folder)
+    monkeypatch.setattr(freeze, "ROOT", root)
+    manifest = tmp_path / "isolated.json"
+    pin = freeze.create(root, manifest, "offline")
+    env.options = approved(
+        env.service, **dict(env.options, manifest=manifest, manifest_pin=pin, repeats=2)
+    )
+    return env
+
+
+def test_rejected_source_through_scoring_and_markdown(
+    isolated_plan, tmp_path, monkeypatch
+):
+    env = isolated_plan
+    opts = env.options
+    benchmark_runner.run(env.service, **opts)
+    env.client.responses.parse.return_value.output_parsed = LLMAssessmentResponse(
+        status=AssessmentStatus.NO_ISSUES_DETECTED,
+        assessed_block_ids=("foreign",),
+        summary="rejected private output",
+    )
+    state = benchmark_runner.run(env.service, **opts)
+    assert state == adjudication.read_checkpoint(opts["checkpoint"])
+    bad = state["records"][-1]
+    assert bad["failure"] == "invalid_source"
+    assert bad["reservation_id"]
+    assert bad["phase"] == "response_received"
+    assert "rejected private output" not in str(state)
+    assert (
+        sum(Decimal(r["estimated_cost_pln"]) for r in state["records"])
+        == env.budget.committed_pln
+    )
+    draft = prepare(state)
+    assert draft[1]["status"] == "invalid_output"
+    assert draft[1]["assessment_status"] == "no_issues_detected"
+    draft[0].update(adjudicated=True, fabricated_data=False)
+    draft[1].update(adjudicated=True)
+    records = finalize(state, draft)
+    draft[1]["source_locations_valid"] = None
+    with pytest.raises(ValueError, match="evidence"):
+        finalize(state, draft)
+    output = tmp_path / "out.json"
+    final = tmp_path / "scored.json"
+    final.write_bytes(json.dumps(records).encode())
+    args = [
+        "evaluation",
+        "--records",
+        str(final),
+        "--truth",
+        str(env.truth),
+        "--split",
+        "development",
+        "--repeats",
+        "2",
+        "--output",
+        str(output),
+    ]
+    monkeypatch.setattr("sys.argv", args)
+    with pytest.raises(ValueError, match="require checkpoint"):
+        evaluation.main()
+    args.extend(
+        [
+            "--checkpoint",
+            str(opts["checkpoint"]),
+            "--approved-pin",
+            opts["approved_pin"],
+            "--manifest",
+            str(opts["manifest"]),
+            "--manifest-pin",
+            opts["manifest_pin"],
+            "--bootstrap",
+        ]
+    )
+    evaluation.main()
+    result = json.loads(output.read_bytes())
+    assert result["inputs_verified"] is True
+    assert result["provenance"] == records[0]["provenance"]
+    assert result["technical"]["source_locations_valid"] == {
+        "true": 1,
+        "assessed": 2,
+        "rate": 0.5,
+    }
+    assert result["target_detection_end_to_end"]["fn"] == 2
+    assert result["counts"]["invalid_output"] == 1
+    text = report.render(result)
+    assert "technical · source locations valid · rate | 50.00%" in text
+    assert "| source locations valid | 1 | 2 | 0 |" in text
+    assert "| fabricated data | 0 | 1 | 1 |" in text
+    assert opts["approved_pin"] in text and opts["manifest_pin"] in text
+    assert "rejected private output" not in text
+
+
+def test_bound_scoring_denies_swapped_inputs_before_metrics(
+    isolated_plan, tmp_path, monkeypatch
+):
+    env = isolated_plan
+    opts = env.options
+    state = benchmark_runner.run(env.service, **opts)
+    draft = prepare(state)
+    draft[0].update(adjudicated=True, fabricated_data=False)
+    records = finalize(state, draft)
+    path = tmp_path / "records.json"
+    path.write_bytes(json.dumps(records).encode())
+    truth = tmp_path / "other.json"
+    truth.write_bytes(env.truth.read_bytes() + b" ")
+    args = [
+        "evaluation",
+        "--truth",
+        str(truth),
+        "--records",
+        str(path),
+        "--split",
+        "development",
+        "--repeats",
+        "2",
+        "--checkpoint",
+        str(opts["checkpoint"]),
+        "--approved-pin",
+        opts["approved_pin"],
+        "--manifest",
+        str(opts["manifest"]),
+        "--manifest-pin",
+        opts["manifest_pin"],
+    ]
+    monkeypatch.setattr("sys.argv", args)
+    monkeypatch.setattr(
+        evaluation, "evaluate", lambda *a: pytest.fail("Scoring must not start")
+    )
+    with pytest.raises(ValueError, match="reference bytes"):
+        evaluation.main()
+    truth.write_bytes(env.truth.read_bytes())
+    records[0]["source_locations_valid"] = False
+    path.write_bytes(json.dumps(records).encode())
+    with pytest.raises(ValueError, match="guarded checkpoint"):
+        evaluation.main()
+    args[args.index("--approved-pin") + 1] = "a" * 64
+    with pytest.raises(ValueError, match="Unapproved"):
+        evaluation.main()
+    records[0].pop("provenance")
+    path.write_bytes(json.dumps(records).encode())
+    with pytest.raises(ValueError, match="Mixed"):
+        evaluation.main()
+
+
+def test_settled_overrun_is_preserved_and_stops(env):
+    env.client.responses.parse.return_value.usage.input_tokens = 500_000
+    state = run(env.service, **env.options)
+    row = state["records"][0]
+    assert state["stop_reason"] == "reconciliation_required"
+    assert row["phase"] == "response_received"
+    assert Decimal(row["estimated_cost_pln"]) == env.budget.committed_pln > 0
+    assert row["schema_valid"] is True
+    assert row["source_locations_valid"] is None
+    assert env.budget.availability()[1] is True
+
+
+def test_preview_only_requires_funds_for_outstanding_calls(env):
+    env.budget.config = replace(env.budget.config, limit_pln=Decimal("0.66"))
+    plan = preview_options(env)
+    first = benchmark_runner.preview(env.service, **plan)
+    assert first["budget_ready"] is True
+    opts = approved(env.service, **env.options, total_calls=2)
+    benchmark_runner.run(env.service, **opts)
+    second = benchmark_runner.preview(env.service, **plan)
+    assert Decimal(second["remaining_pln"]) < Decimal(second["maximum_pln"])
+    assert second["pending_calls"] == 1
+    assert second["budget_ready"] is True
+    benchmark_runner.run(env.service, **opts)
+    assert benchmark_runner.preview(env.service, **plan)["pending_calls"] == 0
+
+
+@pytest.mark.parametrize(
+    "event", ["ambient", "redirects", "http_307", "timeout", "success"]
+)
+def test_cr44_through_http_transport(isolated_plan, event):
+    """Exercise the real SDK and ledger with a local, non-network HTTP transport."""
+    env = isolated_plan
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        if event == "http_307":
+            return httpx.Response(
+                307, headers={"Location": "https://example.invalid/retry"}
+            )
+        if event == "timeout":
+            raise httpx.ReadTimeout("simulated", request=request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_mock",
+                "object": "response",
+                "model": "offline",
+                "status": "completed",
+                "output": [
+                    {
+                        "id": "msg_mock",
+                        "type": "message",
+                        "role": "assistant",
+                        "status": "completed",
+                        "content": [
+                            {
+                                "type": "output_text",
+                                "annotations": [],
+                                "text": env.client.responses.parse.return_value.output_parsed.model_dump_json(),
+                            }
+                        ],
+                    }
+                ],
+                "usage": {
+                    "input_tokens": 1000,
+                    "output_tokens": 500,
+                    "total_tokens": 1500,
+                },
+            },
+        )
+
+    with httpx.Client(
+        transport=httpx.MockTransport(respond),
+        timeout=120.0,
+        trust_env=event == "ambient",
+        follow_redirects=event == "redirects",
+    ) as transport:
+        with OpenAI(
+            api_key="offline-test",
+            base_url="https://api.openai.com/v1",
+            max_retries=0,
+            timeout=120.0,
+            http_client=transport,
+        ) as sdk:
+            env.service._provider = OpenAIProvider(model_id="test-model", client=sdk)
+            state = benchmark_runner.run(env.service, **env.options)
+            row = state["records"][0]
+            assert adjudication.read_checkpoint(env.options["checkpoint"]) == state
+            if event in ("ambient", "redirects"):
+                assert not requests
+                assert row["phase"] == "not_sent"
+                assert row["failure"] == "client_preflight"
+                assert row["reservation_id"] is None
+                assert env.budget.committed_pln == 0
+                return
+            assert len(requests) == 1
+            payload = json.loads(requests[0].content)
+            assert payload["store"] is False
+            assert "expected_class" not in str(payload)
+            if event == "success":
+                assert row["status"] == "completed"
+                assert state["run_status"] == "paused"
+                assert env.budget.committed_pln == Decimal("0.028000")
+                env.service._budget = BudgetController.open_existing(
+                    env.budget.database_path, env.budget.config
+                )
+                final = benchmark_runner.run(env.service, **env.options)
+                assert final["run_status"] == "completed"
+                assert len(requests) == 2
+                assert env.budget.committed_pln == Decimal("0.056000")
+                return
+            assert row["phase"] == "dispatch_unknown"
+            assert row["estimated_cost_pln"] is None
+            assert env.budget.availability()[1] is True
+            with pytest.raises(ValueError, match="Unresolved"):
+                benchmark_runner.run(env.service, **env.options)
+            assert len(requests) == 1
+
+
+@pytest.mark.parametrize("completed_before_failure", [0, 1])
+def test_cr44_interruption_between_checkpoint_and_guard(
+    isolated_plan, monkeypatch, capsys, completed_before_failure
+):
+    env = isolated_plan
+    checkpoint = env.options["checkpoint"]
+    guard = checkpoint.with_suffix(".json.guard")
+    if completed_before_failure:
+        benchmark_runner.run(env.service, **env.options)
+    previous = guard.read_bytes() if guard.exists() else None
+    original = benchmark_runner.os.replace
+
+    def fail_guard(src, dest):
+        if dest == guard:
+            raise OSError("simulated guard write failure")
+        return original(src, dest)
+
+    with monkeypatch.context() as m:
+        m.setattr(benchmark_runner.os, "replace", fail_guard)
+        with pytest.raises(OSError, match="guard write failure"):
+            benchmark_runner.run(env.service, **env.options)
+    count = completed_before_failure + 1
+    assert env.client.responses.parse.call_count == count
+    assert env.budget.committed_pln == count * Decimal("0.028000")
+    assert env.budget.availability()[1] is False
+    assert (guard.read_bytes() if guard.exists() else None) == previous
+    assert guard.with_suffix(".guard.tmp").exists()
+    saved = checkpoint.read_bytes()
+    with pytest.raises(ValueError, match="guard"):
+        adjudication.read_checkpoint(checkpoint)
+    with pytest.raises(ValueError, match="guard"):
+        benchmark_runner.run(env.service, **env.options)
+    monkeypatch.setattr("sys.argv", ["adjudication", str(checkpoint), "--diagnose"])
+    adjudication.main()
+    assert json.loads(capsys.readouterr().out) == {
+        "unverified": True,
+        "records": count,
+        "unresolved": 0,
+    }
+    assert checkpoint.read_bytes() == saved
+    assert env.client.responses.parse.call_count == count
+
+
+def test_cr44_pending_lock_not_removed(isolated_plan):
+    env = isolated_plan
+    lock = env.options["checkpoint"].with_suffix(".json.lock")
+    lock.touch()
+    with pytest.raises(FileExistsError):
+        benchmark_runner.run(env.service, **env.options)
+    assert lock.exists()
+    assert env.budget.committed_pln == 0
+    env.client.responses.parse.assert_not_called()
+
+
+def test_cr44_interrupt_after_dispatch_before_response(isolated_plan):
+    env = isolated_plan
+    env.client.responses.parse.side_effect = KeyboardInterrupt
+    with pytest.raises(KeyboardInterrupt):
+        benchmark_runner.run(env.service, **env.options)
+    checkpoint = env.options["checkpoint"]
+    record = json.loads(checkpoint.read_bytes())["records"][0]
+    assert record["status"] == "in_flight"
+    assert not checkpoint.with_suffix(".json.guard").exists()
+    budget = BudgetController.open_existing(env.budget.database_path, env.budget.config)
+    env.service._budget = budget
+    assert budget.availability()[1] is True
+    assert budget.committed_pln == budget.estimate_pln(20000, 4096)
+    with pytest.raises(ValueError, match="Unresolved"):
+        benchmark_runner.run(env.service, **env.options)
+    env.client.responses.parse.assert_called_once()

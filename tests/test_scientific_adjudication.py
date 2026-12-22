@@ -247,3 +247,11 @@ def test_empty_coverage_survives_review(state):
     rows = prepare(state)
     rows[0].update(adjudicated=True, fabricated_data=False)
     assert finalize(state, rows)[0]["source_coverage"] == "none"
+
+
+def test_rejected_response_retains_fabrication_decision(state):
+    rows = reviewed_rows(state)
+    rows[0].update(status="invalid_output", fabricated_data=True)
+    records = finalize(state, rows)
+    assert records[0]["fabricated_data"] is True
+    assert records[0]["findings"] == []

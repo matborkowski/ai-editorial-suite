@@ -1,0 +1,111 @@
+# Scientific benchmark rehearsal and recovery
+
+CR-04.4 covers one authorized synthetic experiment at a time. This procedure
+does not authorize an API call. The benchmark CLI only prints a plan.
+The historical M001 smoke test has already run. Preserve its files.
+
+## Rehearse locally without credentials
+
+Use an activated MVP environment in the repository root. Start a shell without
+provider credentials, debug logging or approval flags. Stop on any nonzero
+exit code. Use these commands for offline verification.
+
+```powershell
+python -m pytest -q tests/test_openai_sdk_contract.py tests/test_scientific_benchmark_runner.py -k cr44
+python -m scientific_benchmark.api_smoke
+python -m scientific_benchmark.benchmark_runner --split development --repeats 3
+python -m scientific_benchmark.benchmark_runner --split test --repeats 3
+```
+
+All three command-line summaries must show `api_calls=0`. The two planned
+counts equal three times the respective retained case counts. The tests use
+temporary SQLite files and local mocks. They include the real SDK parser,
+a simulated HTTP redirect and timeout, an interruption after dispatch,
+a stale lock, missing or stale guard and a clean two-batch restart.
+These checks do not read a private ledger, check a real account or validate
+the scientific performance of the model.
+
+## Before requesting approval
+
+1. Complete R2, reconcile the review log and confirm the retained inputs.
+   Use the [protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md) and
+   the [M18 instructions](../scientific_benchmark/README.md#m18---offline-dataset-integrity-protocol-section-11).
+   Record the clean revision, remote CI results, manifest and independently
+   retained manifest digest. Do not mix development and test checkpoints.
+2. Use a protected local directory outside Git with one shared ledger.
+   Before first use of the new schema, verify and back up the original
+   ledger and reconcile prior spending, including M001. Provision or migrate
+   deliberately using the [ledger procedure](API_BUDGET_CONTROL.md#benchmark-recovery).
+   Open it with `BudgetController.open_existing` for subsequent sessions.
+   Stop on a missing file, unexpected ID, stale lock or unexplained charge.
+3. Review the [configuration](API_PREFLIGHT_CONFIGURATION.md) afresh.
+   Verify the exact account, project, model access, tier, cache rates, FX
+   allowance, bounds, remaining provider funds and software budget. Never
+   treat the historical rates as a current quotation.
+4. Review the trusted local caller. Use the exact registry pair, an authorized
+   synthetic API request and an enabled journal policy. Route only through
+   `ExternalMethodologyService`. Use the [client controls](OPENAI_PROVIDER.md).
+   Disable automatic retries, redirects, environment proxies and debug logging.
+   Reject CI and unreviewed proxy mounts. No live launcher is supplied.
+5. Call `preview` offline using the reviewed service, journal configuration,
+   split, repetitions, private checkpoint path, manifest and its trusted
+   digest, cumulative call cap and Decimal cost ceiling. Save the identity,
+   plan pin, maximum cost, balance and pending count outside Git. A positive
+   balance alone is insufficient. Require `budget_ready=true`, no
+   reconciliation flag and a positive expected pending count. Check locks
+   separately. Preview grants no authority and reserves no money.
+6. Obtain explicit owner approval for the plan, maximum calls, cost and
+   batch scope. Retain the approved plan pin independently. Stop on any
+   discrepancy. A trusted caller may then pass the same plan, original
+   approved pin, authorized request and explicit batch limit to `run`.
+   No unattended loop or automatic retry is authorized.
+
+## Stop, reconcile or continue
+
+| Evidence | Operator action |
+|---|---|
+| `paused / batch_limit` | Check scope, same pin, guard, ledger, model and remaining funds before another approved batch. |
+| `completed / approved_limit` | End this allocation. A limited pilot can leave unexecuted rows. Do not extend its cap. |
+| `stopped / model_changed` | Keep both outputs. Do not combine them for scoring. Review comparability. |
+| `not_sent` | Leave the trial unexecuted. Check for an outstanding reservation. Do not automatically replay. |
+| `in_flight`, `dispatch_unknown`, unknown usage or overrun | Stop. Preserve all reservations and reconcile project charges. Never infer zero cost from missing data. |
+| Confirmed rejection after receipt | Preserve known cost and technical flags. Require human disposition. Do not retry. |
+| Missing or stale guard, surviving lock or interrupted file replacement | Stop even if all checkpoint rows say completed. Follow the incident procedure below. |
+
+### Incident procedure
+
+1. Stop other writers. Check that the original process is no longer active.
+   Record the UTC time, revision, approved pin, split and last known batch.
+   Preserve the original checkpoint, `.guard`, `.lock`, temporary files,
+   attempt markers and a consistent SQLite backup including relevant journal
+   state. Do not edit the database or promote a temporary file.
+2. For a parseable checkpoint, the following read-only command returns
+   unverified aggregate counts. It cannot grant permission to continue.
+
+   ```powershell
+   python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" --diagnose
+   ```
+
+   A guard replacement can fail **after** the response and charge were
+   recorded. Even `unresolved=0` does not verify the guard or the ledger.
+3. On a private read-only copy, match `benchmark_attempts` by approved
+   plan pin, case ID and repetition. Join `budget_entries` on
+   `reservation_id`. Compare dispatch intent, status, reserved and actual
+   amounts against the checkpoint and provider billing evidence. Intent
+   alone does not establish receipt. If no reservation ID reached the
+   checkpoint, use the plan, case and repetition mapping.
+4. Record discrepancies, known and uncertain amounts, evidence and owner
+   disposition. Keep all private data outside Git. No automated repair or
+   release is provided. Never delete a lock, regenerate a guard, replace
+   the ledger or create a new plan to get past a failed check.
+5. An unresolved or inconsistent run stays stopped. Escalate recovery to
+   the owner. If trustworthy state cannot be established, retain the
+   incident as unscorable and stop. A continuation requires a consistent,
+   resumable state and current approval.
+
+After an interpretable run, follow the
+[offline adjudication workflow](../scientific_benchmark/README.md#offline-adjudication-workflow).
+Keep decisions tied to the same guarded checkpoint. Check the original
+plan and manifest digests, exact references and `inputs_verified=true`
+before using the report. Record single-expert exploratory results separately
+from independent validation.

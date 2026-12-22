@@ -54,6 +54,10 @@ jobs:
           python-version: "3.11"
       - name: Install development dependencies
         run: python -m pip install -r requirements-dev.txt
+      - name: Verify the minimum supported SDK offline
+        run: |
+          python -m pip install "openai==2.45.0"
+          python -m pytest -q tests/test_openai_sdk_contract.py
       - name: Ruff lint
         run: python -m ruff check src tests examples scientific_benchmark main_editorial.py streamlit_app.py ui_checks
       - name: Ruff formatting

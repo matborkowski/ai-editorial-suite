@@ -3,7 +3,10 @@
 ## Implementation
 
 `OpenAIProvider` implements the provider-neutral `LLMProvider` protocol using
-the official OpenAI Python SDK and the Responses API.
+the official OpenAI Python SDK and the Responses API. Install the MVP
+requirements with `openai>=2.45.0,<3.0.0`. The minimum SDK is exercised
+with a local HTTP mock, including cache options and structured parsing.
+This test cannot establish model access or live endpoint support.
 
 - Uses `responses.parse(..., text_format=LLMAssessmentResponse)` for Pydantic
   Structured Outputs.
@@ -23,9 +26,26 @@ the official OpenAI Python SDK and the Responses API.
 
 ## Configuration
 
-The adapter accepts an injected SDK-compatible client for tests. Production
-composition should create the SDK client from the `OPENAI_API_KEY` environment
-variable or a secret manager, and inject it into the adapter.
+Use injected test doubles for offline checks. For an authorized synthetic
+experiment, the trusted caller must own and close the SDK client and its
+HTTP transport. Use an explicit `https://api.openai.com/v1` endpoint,
+`max_retries=0`, the same finite positive numeric timeout on adapter and
+SDK, and a transport with ambient proxies and redirects disabled. Keep
+credentials in the deployment environment or a secret manager.
+
+When no SDK client is injected, use the adapter as a context manager.
+It creates and closes an isolated HTTP client. An injected client remains
+owned by the caller. The adapter closes its own transport if SDK
+initialization fails.
+
+The service binds the exact keyword arguments to the installed parse
+signature before reservation. For an OpenAI client it also checks the SDK
+endpoint, retries, timeout and the HTTP client's open state, proxy
+environment policy and redirect setting. The SDK has no public accessor
+for the underlying client. If the expected HTTPX client is unavailable
+the check denies dispatch. Re-run the SDK contract tests after upgrades.
+Custom transport behavior, explicit proxy mounts and operating-system
+network policy still require a trusted local configuration.
 
 The model ID must be configured separately after confirming that the selected
 model is available to the API project. A ChatGPT product model label is not
@@ -43,9 +63,10 @@ following checks before dispatch.
 2. Checks the deployment-controlled `ProviderRegistry` for the exact provider
    and model pair.
 3. Enforces data-classification restrictions.
-4. Reserves the maximum estimated cost against a shared budget ledger.
-5. Persists dispatch intent and rechecks the shared budget ledger.
-6. Dispatches only after all checks pass.
+4. Checks SDK compatibility and client settings locally.
+5. Reserves the maximum estimated cost against a shared budget ledger.
+6. Persists dispatch intent and rechecks the shared budget ledger.
+7. Dispatches only after all checks pass.
 
 No UI or user-controlled configuration may instantiate an approved registry
 or bypass that service.

@@ -40,9 +40,19 @@ def metrics(tp, fp, fn):
     }
 
 
+def _provenance(records):
+    first = records[0].get("provenance") if records else None
+    require(first is None or isinstance(first, dict), "Invalid provenance")
+    require(
+        all(r.get("provenance") == first for r in records), "Mixed record provenance"
+    )
+    return first
+
+
 def evaluate(truth, records, split="test", repeats=3):
     require(split in ("test", "development"), "Invalid split")
     require(type(repeats) is int and repeats > 0, "Invalid repeats")
+    provenance = _provenance(records)
     refs = {r["case_id"]: r for r in truth if r["split"] == split}
     require(
         len(refs) == sum((r["split"] == split for r in truth)), "Duplicate reference ID"
@@ -86,6 +96,7 @@ def evaluate(truth, records, split="test", repeats=3):
                 val is None or type(val) is bool, f"Invalid technical flag: {field}"
             )
             if val is not None:
+                require(r["status"] != "not_run", "Unexecuted run has technical flags")
                 tech[field + "_assessed"] += 1
                 tech[field + "_true"] += int(val)
         findings = r.get("findings", [])
@@ -110,6 +121,10 @@ def evaluate(truth, records, split="test", repeats=3):
             "Completed run must pass schema and location checks",
         )
         require(r.get("adjudicated") is True, "Completed runs require adjudication")
+        require(
+            type(r.get("fabricated_data")) is bool,
+            "Explicit fabrication assessment required",
+        )
         require(
             assessment in ASSESSMENT_STATUSES,
             "Completed runs require original assessment_status; regenerate from checkpoint",
@@ -192,6 +207,8 @@ def evaluate(truth, records, split="test", repeats=3):
     unavailable = counts["unusable_positive"]
     result = {
         "evaluator_version": EVALUATOR_VERSION,
+        "provenance": provenance,
+        "inputs_verified": False,
         "source_coverage_counts": {
             level: counts["coverage_" + level] for level in ("full", "partial", "none")
         },
@@ -271,7 +288,7 @@ def _rates(report):
         if name.startswith("target_") and isinstance(value, dict):
             for metric in ("precision", "recall", "f1"):
                 yield f"{name}.{metric}", value[metric]
-        elif isinstance(value, float) or value is None:
+        elif name != "provenance" and (isinstance(value, float) or value is None):
             yield name, value
     for field in TECH:
         yield f"technical.{field}.rate", report["technical"][field]["rate"]
@@ -323,6 +340,36 @@ def evaluate_with_bootstrap(truth, records, split="test", repeats=3):
     return report
 
 
+def _verify_inputs(args, truth_bytes: bytes, records: list[dict]) -> bool:
+    from scientific_benchmark import freeze
+    from scientific_benchmark.adjudication import read_checkpoint, verify_final
+
+    provenance = _provenance(records)
+    pins = (args.checkpoint, args.approved_pin, args.manifest, args.manifest_pin)
+    if not any(pins) and not (provenance and provenance.get("bound")):
+        return False
+    require(
+        all(pins),
+        "Bound records require checkpoint, approved pin, manifest and manifest pin",
+    )
+    state = read_checkpoint(args.checkpoint, approved_pin=args.approved_pin)
+    identity = state["identity"]
+    require(
+        identity["split"] == args.split
+        and identity["repeats"] == args.repeats
+        and identity["manifest_sha256"] == args.manifest_pin,
+        "Checkpoint and scoring inputs disagree",
+    )
+    manifest = freeze.verify(freeze.ROOT, args.manifest, args.manifest_pin)
+    require(
+        freeze.digest(truth_bytes)
+        == manifest["sha256"]["scientific_benchmark/ground_truth.json"],
+        "Frozen reference bytes changed",
+    )
+    verify_final(state, records)
+    return True
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument(
@@ -332,6 +379,10 @@ def main():
     p.add_argument("--split", choices=["development", "test"], default="test")
     p.add_argument("--repeats", type=int, default=3)
     p.add_argument("--output", type=Path)
+    p.add_argument("--checkpoint", type=Path)
+    p.add_argument("--approved-pin")
+    p.add_argument("--manifest", type=Path)
+    p.add_argument("--manifest-pin")
     p.add_argument(
         "--bootstrap",
         action="store_true",
@@ -339,15 +390,15 @@ def main():
     )
     a = p.parse_args()
     score = evaluate_with_bootstrap if a.bootstrap else evaluate
-    report = score(
-        json.loads(a.truth.read_text(encoding="utf-8")),
-        json.loads(a.records.read_text(encoding="utf-8")),
-        a.split,
-        a.repeats,
-    )
+    truth_bytes = a.truth.read_bytes()
+    records = json.loads(a.records.read_bytes())
+    verified = _verify_inputs(a, truth_bytes, records)
+    report = score(json.loads(truth_bytes), records, a.split, a.repeats)
+    report["inputs_verified"] = verified
     rendered = json.dumps(report, indent=2, allow_nan=False)
     if a.output:
-        a.output.write_text(rendered + "\n", encoding="utf-8")
+        with a.output.open("x", encoding="utf-8") as stream:
+            stream.write(rendered + "\n")
     else:
         print(rendered)
 

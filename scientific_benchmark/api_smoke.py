@@ -132,7 +132,9 @@ def execute_once():
         stream.flush()
         os.fsync(stream.fileno())
 
-    with httpx.Client(trust_env=False, timeout=120.0) as transport:
+    with httpx.Client(
+        trust_env=False, follow_redirects=False, timeout=120.0
+    ) as transport:
         with OpenAI(
             api_key=key,
             base_url="https://api.openai.com/v1",

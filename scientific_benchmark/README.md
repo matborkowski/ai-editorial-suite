@@ -61,7 +61,7 @@ AI-assisted scientific review: all 60 excerpts inspected; nine flagged and revis
 `evaluation.py` consumes a human-adjudicated record for every planned case/run. It does not call an API or compare free-text findings automatically. Start with the records template for the selected split. `not_run` is an explicit placeholder, not a negative result. Do not mix development and test runs. A completed record has this shape (illustrative only):
 
 ```json
-{"case_id":"demo","run":1,"status":"completed","assessment_status":"issues_detected","schema_valid":true,"source_locations_valid":true,"fabricated_data":false,"adjudicated":true,"findings":[{"kind":"observed_issue","outcome":"correct_detection"}]}
+{"case_id":"demo","run":1,"source_coverage":"full","status":"completed","assessment_status":"issues_detected","schema_valid":true,"source_locations_valid":true,"fabricated_data":false,"adjudicated":true,"findings":[{"kind":"observed_issue","outcome":"correct_detection"}]}
 ```
 
 Each finding must be adjudicated against the reference and the excerpt. Use `correct_detection` for a semantic match and correct class, `incorrect_classification` for a match with wrong class, `false_positive` for an unsupported or redundant finding (document duplication in reviewer notes), or `additional_valid_issue` for a distinct justified finding outside the reference target. Preserve every original finding in adjudication; assign at most one target match per run and classify redundant findings consistently with reviewer notes. No exact string matching. Maintain separate reviewer notes and raw response IDs; never provide the reference to the evaluated model. A missed target is calculated, not entered as a finding. Technical flags should be recorded from raw responses before output rejection when assessable; null/absent means unknown, not pass. `invalid_output` and `provider_error` cannot carry scored findings. Technical fabrication flag requires human assessment; its rate measures fabrication, not success. Source range validity is not semantic evidence validity.
@@ -132,8 +132,9 @@ python -m scientific_benchmark.evaluation --split development --records scientif
 
 The template represents unexecuted runs. It checks report construction only.
 Strict metrics penalize an incorrect classification as both FP and FN.
-Repeated assessments are correlated. The evaluator supplies no confidence
-intervals, performance threshold or semantic evidence verification.
+Repeated assessments are correlated. The default CLI reports point
+estimates. Use `--bootstrap` for M16 case-level intervals. No performance
+threshold or automatic semantic evidence verification is provided.
 It reports the number of human-verified references without enforcing a
 review gate. Keep reference answers out of provider requests.
 
@@ -158,6 +159,11 @@ requires an explicitly supplied `ExternalMethodologyService`, authorized
 synthetic API request, journal configuration, split, checkpoint path and
 positive call limit. The service owns [reservations and settlement](../docs/API_BUDGET_CONTROL.md).
 Use one persistent ledger and a private checkpoint directory outside Git.
+Open an existing benchmark ledger with `BudgetController.open_existing`.
+Follow the [SDK configuration](../docs/OPENAI_PROVIDER.md) and
+[recovery procedure](../docs/API_BUDGET_CONTROL.md#benchmark-recovery).
+See the [local rehearsal and recovery steps](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md).
+There is no live benchmark CLI.
 
 ### M20.4 - Approved execution limits
 
@@ -165,7 +171,10 @@ Before requesting authorization, use offline preview(service, ...) with
 config, split, checkpoint, repeats, manifest (path), manifest_pin (trusted
 SHA-256), total_calls (cumulative for this split) and max_pln (positive
 Decimal). Review the returned identity, plan pin, maximum and available
-funds. Verify model access, cache prices, provider balance and scientific
+funds. Check `requires_reconciliation` and `budget_ready` separately from
+the balance. A null `pending_calls` signals a blocked history check.
+The full plan must fit its cost ceiling. Only outstanding calls must fit
+the remaining balance. Verify model access, cache prices, provider balance and scientific
 approval separately. No preview or digest grants permission to dispatch.
 
 Keep the approved pin independently. Pass it unchanged as approved_pin
@@ -184,7 +193,7 @@ Older checkpoints remain reviewable but cannot resume under M20.4.
 
 The runner writes v3. Resume requires exact identity agreement, including
 split, repetitions, model, prompt and schema versions, journal digest, dataset
-digest, provider settings, budget, prices and ledger path digest. The case
+digest, provider settings, timeout, budget, prices, persistent ledger ID and path digest. The case
 digest covers serialized case data only. It cannot replace the freeze
 manifest of exact file bytes, including references. Unresolved attempts
 or model drift block automatic continuation. Never clear the checkpoint,
@@ -196,6 +205,30 @@ The runner records the original service response. The separate
 `ScreeningPipeline` report adjustment for incomplete source coverage
 does not run here. Adjudication and scoring apply M09 separately.
 
+
+### Interrupted runs
+
+Read `run_status` and `stop_reason` before using results. A batch limit
+pauses a run. The approved cumulative limit ends it, even for a pilot.
+A model change stops the experiment even on the last call. Keep both
+original results separate from scoring. A handled failure updates the
+guard and stops execution without an automatic retry.
+
+1. Stop other writers. Preserve the checkpoint, guard, lock, attempt
+   markers, ledger and independently recorded pins. Never delete or
+   regenerate these files to force a retry.
+2. If a crash left a stale guard, run
+   `python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" --diagnose`.
+   This prints unverified counts only. It cannot authorize continuation,
+   create review records or score results.
+3. Reconcile each reservation against the project billing history. Retain
+   the full reservation while billing is uncertain. A confirmed local
+   block before dispatch leaves the trial unexecuted. Uncertain dispatch
+   requires investigation. Preserve the failure code and the known
+   settlement for a rejected response. Never infer a zero charge.
+4. Escalate inconsistent snapshots for manual recovery. Resume only from
+   a consistent, approved, resumable state after confirming the budget
+   and the scope of any remaining authorization.
 
 ## Offline adjudication workflow
 
@@ -216,22 +249,39 @@ These checks do not authenticate checkpoints or reconstruct billing.
 
 Use private files outside the repository. The following commands assume an
 existing development checkpoint with three repetitions. They make no API calls.
-Use a fresh report path because the evaluator can overwrite its output.
+Use fresh paths for all outputs. For current checkpoints, supply the
+separately retained manifest digest `$pin` and approved plan digest
+`$approvedPin`. Do not derive approval from the checkpoint.
 Run the scoring command only after meeting the [prerequisites for the selected evaluation](#readiness-and-remaining-prerequisites).
 
 ```powershell
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/adjudication.json"
 # Review against the excerpt and reference. Save the decisions as reviewed.json.
 python -m scientific_benchmark.adjudication "$HOME/.aes-private/checkpoint.json" "$HOME/.aes-private/final.json" --reviewed "$HOME/.aes-private/reviewed.json"
-python -m scientific_benchmark.evaluation --split development --repeats 3 --records "$HOME/.aes-private/final.json" --bootstrap --output "$HOME/.aes-private/report.json"
+python -m scientific_benchmark.evaluation --split development --repeats 3 --records "$HOME/.aes-private/final.json" --checkpoint "$HOME/.aes-private/checkpoint.json" --approved-pin $approvedPin --manifest "$HOME/.aes-private/dataset-v1.json" --manifest-pin $pin --bootstrap --output "$HOME/.aes-private/report.json"
 ```
+
+The draft and final records identify the plan, complete checkpoint state
+and manifest. Regenerate old drafts before review. Editing these fields,
+combining experiments or using a stale draft invalidates the review.
+The CLI checks the guard against the exact checkpoint bytes. It verifies
+the plan, split, repetitions, freeze and exact reference bytes used for
+scoring, and replays the final decisions against the guarded source.
+These checks detect mismatches. They cannot authenticate the reviewer
+or prevent deliberate rewriting of all files. Programmatic metric
+functions and legacy or template scoring remain unverified. Only the
+checked CLI path sets `inputs_verified=true`.
 
 The draft preserves findings, planned runs and the original assessment status.
 Finalization rejects an edited or missing status. Assign an outcome to each
 finding, explicitly assess fabrication, and set adjudicated=true after
-review. Unresolved attempts require explicit provider_error or invalid_output
-disposition; reconcile billing separately. Never silently treat them as
-not_run. The converter rejects changed findings and incomplete review records
+review. A known rejection requires `invalid_output` and human confirmation.
+Keep known technical results and explicit fabrication judgments even if
+the response has no scored findings. An invalid source location counts as
+a failed check. Output-filter rejection before that check leaves it null.
+Unknown attempts require an explicit `provider_error` or `invalid_output`
+decision. Only confirmed nondispatch or an unattempted trial qualifies as
+`not_run`, with no technical assessments. Reconcile billing separately. The converter rejects changed findings and incomplete review records
 and refuses to overwrite an existing output. It does not authenticate reviewers
 or independently validate scientific labels. The evaluator's metrics are not
 evidence of scientific performance until actual runs and reference review exist.
@@ -318,7 +368,7 @@ python -m scientific_benchmark.freeze verify "$HOME/.aes-private/dataset-v1.json
 if ($LASTEXITCODE -ne 0) { throw "Stop and investigate the integrity failure" }
 ```
 
-Programmatic run() repeats this verification. Scoring still requires a separate check.
+Programmatic run() and verified CLI scoring repeat this verification.
 Stop on any error, document the investigation and preserve prior versions.
 Review and version corrections separately. Link the pin to a separate fixed
 experiment record covering model, prompt, schema, generation settings,

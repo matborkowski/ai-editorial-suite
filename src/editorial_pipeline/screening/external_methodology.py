@@ -18,6 +18,7 @@ from src.editorial_pipeline.privacy_models import (
 from src.editorial_pipeline.screening.budget_controller import (
     BudgetController,
     BudgetError,
+    BudgetOverrun,
     BudgetReservation,
 )
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
@@ -51,6 +52,20 @@ class BudgetedAssessment:
     cached_tokens: int | None = None
     cache_write_tokens: int | None = None
     reasoning_tokens: int | None = None
+
+
+@dataclass
+class BenchmarkAttempt:
+    """Allowlisted evidence only. Never include request or rejected output text."""
+
+    key: tuple[str, str, int] | None = None
+    reservation_id: str | None = None
+    phase: str = "not_sent"
+    failure: str = "pre_dispatch"
+    cost: Decimal | None = None
+    schema_valid: bool | None = None
+    source_locations_valid: bool | None = None
+    assessment_status: str | None = None
 
 
 class ExternalMethodologyService:
@@ -99,6 +114,7 @@ class ExternalMethodologyService:
                     else None
                 ),
                 "reserve_output_tokens": config.reserve_output_tokens,
+                "ledger_id": self._budget.ledger_id,
                 "ledger_path_sha256": hashlib.sha256(
                     str(Path(self._budget.database_path).resolve()).encode("utf-8")
                 ).hexdigest(),
@@ -107,17 +123,30 @@ class ExternalMethodologyService:
 
     def benchmark_budget(self) -> tuple[Decimal, Decimal]:
         """Same bounds as assess(), without reserving funds."""
-        return (
-            self._budget.estimate_pln(
-                self._input_token_bound, self._provider.max_output_tokens
-            ),
-            self._budget.remaining_pln,
+        unit, remaining, _ = self.benchmark_availability()
+        return unit, remaining
+
+    def benchmark_availability(self) -> tuple[Decimal, Decimal, bool]:
+        remaining, blocked = self._budget.availability()
+        unit = self._budget.estimate_pln(
+            self._input_token_bound, self._provider.max_output_tokens
+        )
+        return unit, remaining, blocked
+
+    def verify_benchmark_history(self, pin: str, records: list[dict]) -> None:
+        self._budget.verify_attempts(
+            pin,
+            {
+                (r["case_id"], r["run"]): (r["reservation_id"], r["estimated_cost_pln"])
+                for r in records
+            },
         )
 
     def _settle_usage(
         self,
         reservation: BudgetReservation,
         usage: TokenUsage,
+        trace: BenchmarkAttempt,
     ) -> Decimal:
         try:
             return self._budget.settle(
@@ -128,7 +157,12 @@ class ExternalMethodologyService:
                 cache_write_tokens=usage.cache_write_tokens,
                 reasoning_tokens=usage.reasoning_tokens,
             )
+        except BudgetOverrun as exc:
+            trace.cost = exc.actual_pln
+            trace.failure = "reconciliation_required"
+            raise
         except (ValueError, BudgetError):
+            trace.failure = "reconciliation_required"
             try:
                 self._budget.mark_uncertain(reservation)
             except BudgetError:
@@ -143,7 +177,10 @@ class ExternalMethodologyService:
         context: AssessmentContext,
         processing_request: ProcessingRequest,
         config: JournalConfig,
+        *,
+        attempt: BenchmarkAttempt | None = None,
     ) -> BudgetedAssessment:
+        trace = attempt if attempt is not None else BenchmarkAttempt()
         try:
             request = ProcessingRequest.model_validate(processing_request)
             if (
@@ -174,34 +211,59 @@ class ExternalMethodologyService:
         )
         if size > self._input_token_bound:
             raise LLMInvocationDenied("Input exceeds configured reservation bound")
+        trace.failure = "client_preflight"
+        self._provider.preflight(envelope)
+        trace.failure = "budget_denied"
         reservation = self._budget.reserve(
             input_tokens=self._input_token_bound,
             output_tokens=self._provider.max_output_tokens,
+            attempt=trace.key,
         )
+        trace.reservation_id = reservation.reservation_id
         self._budget.begin_dispatch(reservation)
+        trace.phase = "dispatch_unknown"
+        trace.failure = "provider_error"
 
         try:
             result = OpenAIProvider.assess_with_usage(self._provider, envelope)
         except OpenAIProviderError as exc:
+            if exc.invalid_schema:
+                trace.schema_valid = False
+                trace.failure = "invalid_schema"
+                trace.phase = "response_received"
             if exc.usage is None:
                 self._budget.mark_uncertain(reservation)
             else:
-                self._settle_usage(reservation, exc.usage)
+                trace.phase = "response_received"
+                trace.cost = self._settle_usage(reservation, exc.usage, trace)
             raise
         except Exception:
             self._budget.mark_uncertain(reservation)
             raise OpenAIProviderError("External assessment failed") from None
 
+        trace.phase = "response_received"
+        trace.schema_valid = True
+        trace.failure = "usage_unavailable"
         if result.usage is None:
             self._budget.mark_uncertain(reservation)
             raise OpenAIProviderError("Provider usage unavailable")
-        cost = self._settle_usage(reservation, result.usage)
+        trace.failure = "reconciliation_required"
+        cost = self._settle_usage(reservation, result.usage, trace)
+        trace.cost = cost
+        trace.assessment_status = result.assessment.status.value
         # Billing reconciliation precedes scientific output validation.
         try:
             LLMOutputGuard().validate(result.assessment, envelope)
+        except ValueError:
+            trace.failure = "output_guard"
+            raise OpenAIProviderError("External assessment rejected") from None
+        try:
             validate_response_against_context(result.assessment, context)
         except ValueError:
+            trace.failure = "invalid_source"
+            trace.source_locations_valid = False
             raise OpenAIProviderError("External assessment rejected") from None
+        trace.source_locations_valid = True
         return BudgetedAssessment(
             assessment=result.assessment,
             input_tokens=result.usage.input_tokens,

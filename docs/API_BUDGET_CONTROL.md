@@ -77,6 +77,30 @@ Reserved and actual token counts are stored separately. Historical
 usage details remain NULL rather than being reconstructed. Legacy
 pending reservations are conservatively treated as potentially dispatched.
 
+### Benchmark recovery
+
+Use `BudgetController(path, config)` for initial provisioning or the
+additive migration of a verified, backed-up legacy ledger. Use
+`BudgetController.open_existing(path, config)` for subsequent benchmark
+sessions. It requires the initialized database. After initialization,
+connections never recreate a missing file. A persistent ledger UUID and
+path digest are part of each new plan. Check the original trusted plan
+pin before any resumption.
+
+Each benchmark reservation and its unique plan, case and repetition
+mapping share one SQLite transaction. Preview and resume compare both
+directions of the plan history, including reservation IDs, settled costs
+and dispatch markers. A replaced ledger, a partial restore or an
+unexpected extra attempt blocks continuation. Reservations retain their
+pricing configuration. A change before dispatch blocks the request,
+including an offsetting change with the same estimated amount.
+
+Preserve a consistent backup of the ledger, checkpoint, guard and
+independently retained pins. A coordinated rollback of all copies or
+loss of unrelated project charges cannot be ruled out locally. Confirm
+project-wide billing separately. Never start a fresh ledger to recover
+from lost state.
+
 ## Known limitations
 
 - Undispatched reservations may remain charged after an interrupted or denied dispatch. Administrative reconciliation is not implemented.

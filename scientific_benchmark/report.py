@@ -2,6 +2,7 @@
 
 import argparse
 import json
+import re
 from hashlib import sha256
 from pathlib import Path
 
@@ -115,7 +116,7 @@ def _validate_totals(report):
         a, b = field["true"], field["assessed"]
         require(
             type(a) is type(b) is int
-            and 0 <= a <= b <= planned
+            and 0 <= a <= b <= planned - count("not_run")
             and field["rate"] == ratio(a, b),
             "Invalid technical rate",
         )
@@ -226,6 +227,43 @@ def render(report):
                 .replace(".", " · ")
             )
             lines.append(f"| {label} | {interval(key, value)} |")
+    lines.extend(
+        [
+            "",
+            "## Technical assessments",
+            "",
+            "| Flag | True | Assessed | Unassessed (all planned) |",
+            "|---|---:|---:|---:|",
+        ]
+    )
+    for key in TECH:
+        field = report["technical"][key]
+        lines.append(
+            f"| {key.replace('_', ' ')} | {field['true']} | {field['assessed']} | {planned - field['assessed']} |"
+        )
+    lines.extend(["", "## Input verification", ""])
+    provenance = report.get("provenance")
+    verified = report.get("inputs_verified") is True
+    if verified:
+        require(
+            isinstance(provenance, dict) and provenance.get("bound") is True,
+            "Missing verified provenance",
+        )
+        lines.append(
+            "The evaluator checked the approved plan, checkpoint and frozen references."
+        )
+    else:
+        lines.append("Offline inputs. Experiment and reference integrity unverified.")
+    if provenance:
+        for key in ("plan_pin", "checkpoint_state_sha256", "manifest_sha256"):
+            value = provenance.get(key)
+            if value is None and not verified:
+                continue
+            require(
+                isinstance(value, str) and re.fullmatch("[0-9a-f]{64}", value),
+                "Invalid provenance digest",
+            )
+            lines.append(f"- {key.replace('_', ' ')} `{value}`")
     lines.extend(
         [
             "",

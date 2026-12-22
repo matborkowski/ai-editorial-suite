@@ -3,6 +3,7 @@ import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import closing
+from dataclasses import replace
 from decimal import Decimal
 
 import pytest
@@ -859,3 +860,55 @@ def test_dispatch_rechecks_current_budget_limit(tmp_path, config):
         ).fetchone()
 
     assert row == (0,)
+
+
+def test_existing_ledger_never_recreated(tmp_path, config):
+    path = tmp_path / "shared ledger.sqlite3"
+    with pytest.raises(BudgetError):
+        BudgetController.open_existing(path, config)
+    assert not path.exists()
+    controller = BudgetController(path, config)
+    assert (
+        BudgetController.open_existing(path, config).ledger_id == controller.ledger_id
+    )
+    path.rename(tmp_path / "original")
+    with pytest.raises(BudgetError):
+        controller.reserve(input_tokens=1)
+    assert not path.exists()
+    replacement = BudgetController(path, config)
+    assert replacement.ledger_id != controller.ledger_id
+    with pytest.raises(BudgetError, match="identity"):
+        controller.availability()
+    assert replacement.committed_pln == 0
+
+
+@pytest.mark.parametrize("change", ["fx", "price", "equivalent", "amount"])
+def test_dispatch_binds_original_pricing(tmp_path, config, change):
+    budget = BudgetController(tmp_path / "budget.db", config)
+    reservation = budget.reserve(input_tokens=100, output_tokens=100)
+    if change == "fx":
+        budget.config = replace(config, usd_to_pln=Decimal("5"))
+    elif change == "amount":
+        with budget._connect() as con:
+            con.execute("UPDATE budget_entries SET reserved_pln='0'")
+    else:
+        price = TokenPrice(
+            Decimal("3"), Decimal("9" if change == "equivalent" else "10")
+        )
+        budget.config = replace(config, price=price)
+    with pytest.raises(BudgetError, match="pricing"):
+        budget.begin_dispatch(reservation)
+    with budget._connect() as con:
+        assert con.execute(
+            "SELECT dispatch_started FROM budget_entries"
+        ).fetchone() == (0,)
+
+
+def test_pricing_change_does_not_reprice_settlement(tmp_path, config):
+    budget = BudgetController(tmp_path / "budget.db", config)
+    reservation = budget.reserve(input_tokens=100)
+    budget.begin_dispatch(reservation)
+    budget.config = replace(config, usd_to_pln=Decimal("3"))
+    with pytest.raises(BudgetError, match="pricing"):
+        budget.settle(reservation, input_tokens=100, output_tokens=1)
+    assert budget.availability()[1] is True

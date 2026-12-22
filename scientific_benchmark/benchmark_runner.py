@@ -9,8 +9,10 @@ from pathlib import Path
 
 from scientific_benchmark import freeze
 from src.editorial_pipeline.privacy_models import ProcessingRequest
+from src.editorial_pipeline.screening.budget_controller import BudgetError
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
 from src.editorial_pipeline.screening.external_methodology import (
+    BenchmarkAttempt,
     ExternalMethodologyService,
 )
 from src.editorial_pipeline.screening.llm_request import (
@@ -82,6 +84,8 @@ def _plan(
 ):
     if split not in ("development", "test"):
         raise ValueError("Invalid split")
+    if type(repeats) is not int or repeats < 1:
+        raise ValueError("Invalid repeats")
     frozen = freeze.verify(freeze.ROOT, Path(manifest), manifest_pin)
     cases = load_cases(
         split,
@@ -134,7 +138,7 @@ def preview(
     repeats=3,
 ):
     """Offline only. Review and retain this plan and pin separately before approval."""
-    _, identity = _plan(
+    cases, identity = _plan(
         service,
         config=config,
         split=split,
@@ -145,13 +149,81 @@ def preview(
         max_pln=max_pln,
         repeats=repeats,
     )
-    unit, remaining = service.benchmark_budget()
+    pin = plan_pin(identity)
+    unit, remaining, blocked = service.benchmark_availability()
+    try:
+        state, _, _ = _resume_state(Path(checkpoint), service, cases, identity, pin)
+    except (ValueError, BudgetError):
+        # A failed history check must not look like a fresh, fully funded run.
+        pending = None
+    else:
+        pending = total_calls - len(state["records"])
     return dict(
         identity=identity,
-        pin=plan_pin(identity),
+        pin=pin,
+        pending_calls=pending,
         maximum_pln=str(unit * total_calls),
         remaining_pln=str(remaining),
+        requires_reconciliation=blocked,
+        budget_ready=(
+            not blocked
+            and pending is not None
+            and pending > 0
+            and 0 < unit * total_calls <= max_pln
+            and unit * pending <= remaining
+        ),
     )
+
+
+def _guard_path(checkpoint: Path) -> Path:
+    return checkpoint.with_suffix(checkpoint.suffix + ".guard")
+
+
+def verify_guard(checkpoint: Path, raw: bytes, pin: str) -> None:
+    guard = _guard_path(checkpoint)
+    if not guard.exists() or json.loads(guard.read_bytes()) != [
+        pin,
+        freeze.digest(raw),
+    ]:
+        raise ValueError("Checkpoint rollback or missing guard")
+
+
+def _save_guarded(checkpoint: Path, state: dict, pin: str) -> None:
+    save(checkpoint, state)
+    save(_guard_path(checkpoint), [pin, freeze.digest(checkpoint.read_bytes())])
+
+
+def _resume_state(checkpoint, service, cases, identity, approved_pin):
+    """Use the same recovery checks in preview and under the execution lock."""
+    repeats = identity["repeats"]
+    total_calls = identity["total_calls"]
+    raw = checkpoint.read_bytes() if checkpoint.exists() else None
+    state = (
+        json.loads(raw) if raw is not None else {"identity": identity, "records": []}
+    )
+    if state["identity"] != identity:
+        raise ValueError("Checkpoint identity mismatch")
+    if any(r["status"] != "completed" for r in state["records"]):
+        raise ValueError("Unresolved run; reconcile ledger before continuing")
+    models = {r["execution"]["resolved_model_id"] for r in state["records"]}
+    if len(models) > 1:
+        raise ValueError("Provider-reported model changed; review experiment")
+    done = {(r["case_id"], r["run"]) for r in state["records"]}
+    planned = {(c["case_id"], n) for c in cases for n in range(1, repeats + 1)}
+    if (
+        len(done) != len(state["records"])
+        or not done <= planned
+        or any(type(run) is not int for _, run in done)
+    ):
+        raise ValueError("Invalid checkpoint records")
+    if raw is not None:
+        verify_guard(checkpoint, raw, approved_pin)
+    elif _guard_path(checkpoint).exists():
+        raise ValueError("Missing checkpoint, possible rollback")
+    service.verify_benchmark_history(approved_pin, state["records"])
+    if len(done) > total_calls:
+        raise ValueError("Exceeded approved calls")
+    return state, done, models
 
 
 def run(
@@ -178,8 +250,6 @@ def run(
         raise TypeError("Expected trusted ExternalMethodologyService")
     if type(max_calls) is not int or max_calls < 1:
         raise ValueError("Explicit positive max_calls required")
-    if type(repeats) is not int or repeats < 1:
-        raise ValueError("Invalid repeats")
     request = ProcessingRequest.model_validate(request)
     config = JournalConfig.model_validate(config)
     if (
@@ -209,37 +279,12 @@ def run(
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
-        state = (
-            json.loads(checkpoint.read_text(encoding="utf-8"))
-            if checkpoint.exists()
-            else {
-                "identity": identity,
-                "records": [],
-            }
+        state, done, models = _resume_state(
+            checkpoint, service, cases, identity, approved_pin
         )
-        if state["identity"] != identity:
-            raise ValueError("Checkpoint identity mismatch")
-        if any(r["status"] != "completed" for r in state["records"]):
-            raise ValueError("Unresolved run; reconcile ledger before continuing")
-        models = {r["execution"]["resolved_model_id"] for r in state["records"]}
-        if len(models) > 1:
-            raise ValueError("Provider-reported model changed; review experiment")
-        done = {(r["case_id"], r["run"]) for r in state["records"]}
-        planned = {(c["case_id"], n) for c in cases for n in range(1, repeats + 1)}
-        if len(done) != len(state["records"]) or not done <= planned:
-            raise ValueError("Invalid checkpoint records")
-        guard = checkpoint.with_suffix(checkpoint.suffix + ".guard")
-        if guard.exists() or checkpoint.exists():
-            if (
-                not guard.exists()
-                or not checkpoint.exists()
-                or json.loads(guard.read_bytes())
-                != [approved_pin, freeze.digest(checkpoint.read_bytes())]
-            ):
-                raise ValueError("Checkpoint rollback or missing guard")
-        if len(done) > total_calls:
-            raise ValueError("Exceeded approved calls")
-        unit, available = service.benchmark_budget()
+        unit, available, blocked = service.benchmark_availability()
+        if blocked:
+            raise ValueError("Budget ledger requires reconciliation")
         outstanding = total_calls - len(done)
         if unit <= 0 or unit * total_calls > max_pln or unit * outstanding > available:
             raise ValueError("Insufficient benchmark budget")
@@ -255,6 +300,8 @@ def run(
                     "run": repetition,
                     "status": "in_flight",
                 }
+                attempt = BenchmarkAttempt((approved_pin, case["case_id"], repetition))
+                state.update(run_status="in_progress", stop_reason=None)
                 state["records"].append(record)
                 save(checkpoint, state)
                 calls += 1
@@ -265,10 +312,15 @@ def run(
                         or freeze.digest(config.model_dump_json().encode())
                         != identity["journal_config_sha256"]
                     ):
+                        attempt.failure = "settings_changed"
                         raise ValueError("Experiment settings changed")
-                    result = service.assess(to_context(case), request, config)
+                    result = service.assess(
+                        to_context(case), request, config, attempt=attempt
+                    )
                     record.update(
                         status="completed",
+                        reservation_id=attempt.reservation_id,
+                        phase=attempt.phase,
                         response=result.assessment.model_dump(mode="json"),
                         input_tokens=result.input_tokens,
                         output_tokens=result.output_tokens,
@@ -283,19 +335,31 @@ def run(
                         adjudicated=False,
                     )
                 except Exception:
-                    # Service owns the billing ledger. Never guess failed-call costs.
-                    record.update(status="unresolved", estimated_cost_pln=None)
-                    save(checkpoint, state)
+                    # No exception text or raw rejected answer is persisted.
+                    record.update(
+                        status="unresolved",
+                        phase=attempt.phase,
+                        failure=attempt.failure,
+                        reservation_id=attempt.reservation_id,
+                        estimated_cost_pln=str(attempt.cost)
+                        if attempt.cost is not None
+                        else None,
+                        schema_valid=attempt.schema_valid,
+                        source_locations_valid=attempt.source_locations_valid,
+                        assessment_status=attempt.assessment_status,
+                    )
+                    state.update(run_status="stopped", stop_reason=attempt.failure)
+                    _save_guarded(checkpoint, state, approved_pin)
                     return state
-                save(checkpoint, state)
-                save(guard, [approved_pin, freeze.digest(checkpoint.read_bytes())])
-                # A changed provider-reported model must not silently mix runs.
-                models = {
-                    r["execution"]["resolved_model_id"]
-                    for r in state["records"]
-                    if r["status"] == "completed"
-                }
+                models.add(record["execution"]["resolved_model_id"])
                 if len(models) > 1:
+                    state.update(run_status="stopped", stop_reason="model_changed")
+                elif calls == outstanding:
+                    state.update(run_status="completed", stop_reason="approved_limit")
+                elif calls == max_calls:
+                    state.update(run_status="paused", stop_reason="batch_limit")
+                _save_guarded(checkpoint, state, approved_pin)
+                if state["run_status"] != "in_progress":
                     return state
         return state
     finally:

@@ -9,7 +9,12 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from scientific_benchmark.benchmark_runner import load_cases, to_context
+from scientific_benchmark.benchmark_runner import (
+    load_cases,
+    plan_pin,
+    to_context,
+    verify_guard,
+)
 from scientific_benchmark.evaluation import OUTCOMES
 from src.editorial_pipeline.screening.budget_controller import BudgetConfig, TokenPrice
 from src.editorial_pipeline.screening.llm_models import (
@@ -136,6 +141,23 @@ def _validate_v3_completion(record: dict) -> None:
         raise ValueError("Inconsistent checkpoint metadata")
 
 
+def _bound(identity: dict) -> bool:
+    return "ledger_id" in identity.get("experiment_settings", {}).get("budget", {})
+
+
+def read_checkpoint(path: Path, *, approved_pin: str | None = None) -> dict:
+    """Read and verify the very same bytes. Legacy input is for offline review only."""
+    raw = path.read_bytes()
+    state = json.loads(raw)
+    identity = state["identity"]
+    pin = plan_pin(identity)
+    if approved_pin is not None and (approved_pin != pin or not _bound(identity)):
+        raise ValueError("Unapproved or historical checkpoint")
+    if _bound(identity) or path.with_suffix(path.suffix + ".guard").exists():
+        verify_guard(path, raw, pin)
+    return state
+
+
 def prepare(state):
     """Preserve every planned run and every finding without assigning outcomes."""
     if not isinstance(state, dict) or not isinstance(state.get("identity"), dict):
@@ -173,11 +195,18 @@ def prepare(state):
         if type(key[1]) is not int or key not in planned or key in indexed:
             raise ValueError("Unexpected or duplicate checkpoint record")
         indexed[key] = record
+    provenance = {
+        "plan_pin": plan_pin(identity),
+        "checkpoint_state_sha256": plan_pin(state),
+        "manifest_sha256": identity.get("manifest_sha256"),
+        "bound": _bound(identity),
+    }
     models = set()
     rows = []
     for case_id, run in planned:
         original = indexed.get((case_id, run))
         row = {
+            "provenance": provenance.copy(),
             "case_id": case_id,
             "run": run,
             "status": "not_run",
@@ -229,7 +258,21 @@ def prepare(state):
                     ],
                 )
             elif status in ("in_flight", "unresolved"):
-                row["status"] = "needs_review"
+                if original.get("phase") != "not_sent":
+                    row.update(
+                        status="needs_review",
+                        schema_valid=original.get("schema_valid"),
+                        source_locations_valid=original.get("source_locations_valid"),
+                    )
+                    if original.get("failure") in (
+                        "invalid_schema",
+                        "invalid_source",
+                        "output_guard",
+                    ):
+                        row.update(
+                            status="invalid_output",
+                            assessment_status=original.get("assessment_status"),
+                        )
             else:
                 raise ValueError("Unknown checkpoint status")
         rows.append(row)
@@ -250,6 +293,11 @@ def finalize(state, reviewed):
     result = []
     for source in draft:
         row = indexed[source["case_id"], source["run"]]
+        if row.get("provenance") != source["provenance"]:
+            raise ValueError("Review does not match checkpoint provenance")
+        for field in ("schema_valid", "source_locations_valid"):
+            if field not in row or row[field] is not source[field]:
+                raise ValueError("Technical evidence changed")
         if (
             "assessment_status" not in row
             or row["assessment_status"] != source["assessment_status"]
@@ -261,12 +309,21 @@ def finalize(state, reviewed):
         if source["status"] == "completed":
             if status not in ("completed", "invalid_output"):
                 raise ValueError("Invalid completed-run disposition")
+        elif source["status"] == "invalid_output":
+            if status != "invalid_output":
+                raise ValueError("Rejected response requires invalid_output")
         elif source["status"] == "needs_review":
             if status not in ("provider_error", "invalid_output"):
                 raise ValueError("Unresolved run requires explicit disposition")
         elif status != "not_run":
             raise ValueError("Unexecuted run cannot be scored")
 
+        fabricated = row.get("fabricated_data")
+        if fabricated is not None and (
+            type(fabricated) is not bool
+            or status not in ("completed", "invalid_output")
+        ):
+            raise ValueError("Invalid fabrication assessment")
         if status != "not_run" and row.get("adjudicated") is not True:
             raise ValueError("Human adjudication required")
         if status == "completed":
@@ -288,6 +345,7 @@ def finalize(state, reviewed):
         else:
             scored = []
         record = {
+            "provenance": source["provenance"],
             "case_id": source["case_id"],
             "run": source["run"],
             "status": status,
@@ -295,9 +353,7 @@ def finalize(state, reviewed):
             "source_coverage": source["source_coverage"],
             "schema_valid": source["schema_valid"],
             "source_locations_valid": source["source_locations_valid"],
-            "fabricated_data": (
-                row.get("fabricated_data") if status == "completed" else None
-            ),
+            "fabricated_data": fabricated,
             "adjudicated": row.get("adjudicated") is True,
             "findings": scored,
         }
@@ -305,13 +361,45 @@ def finalize(state, reviewed):
     return result
 
 
+def verify_final(state: dict, records: list[dict]) -> None:
+    """Replay the compact human decisions against the original guarded source."""
+    draft = prepare(state)
+    for row, decision in zip(draft, records, strict=True):
+        for key in ("status", "adjudicated", "fabricated_data"):
+            row[key] = decision.get(key)
+        if row["status"] == "completed":
+            for finding, scored in zip(
+                row["findings"], decision["findings"], strict=True
+            ):
+                finding["outcome"] = scored.get("outcome")
+    if plan_pin(finalize(state, draft)) != plan_pin(records):
+        raise ValueError("Final records do not match guarded checkpoint")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("checkpoint", type=Path)
-    parser.add_argument("output", type=Path)
+    parser.add_argument("output", type=Path, nargs="?")
+    parser.add_argument("--diagnose", action="store_true")
     parser.add_argument("--reviewed", type=Path)
     args = parser.parse_args()
-    state = json.loads(args.checkpoint.read_text(encoding="utf-8"))
+    if args.diagnose:
+        if args.output or args.reviewed:
+            parser.error("Diagnosis cannot create or finalize review records")
+        records = json.loads(args.checkpoint.read_bytes())["records"]
+        print(
+            json.dumps(
+                {
+                    "unverified": True,
+                    "records": len(records),
+                    "unresolved": sum(r.get("status") != "completed" for r in records),
+                }
+            )
+        )
+        return
+    if not args.output:
+        parser.error("Review output required")
+    state = read_checkpoint(args.checkpoint)
     rows = (
         prepare(state)
         if args.reviewed is None

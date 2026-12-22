@@ -348,6 +348,26 @@ class EvaluationTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             evaluate(TRUTH, rs, repeats=1)
 
+    def test_technical_flags_by_status(self):
+        for key in evaluation.TECH:
+            for value in (True, False):
+                with self.assertRaisesRegex(ValueError, "technical"):
+                    evaluate(
+                        TRUTH[:1],
+                        [dict(record("A", status="not_run"), **{key: value})],
+                        repeats=1,
+                    )
+        with self.assertRaisesRegex(ValueError, "fabrication"):
+            evaluate(TRUTH[:1], [dict(record("A"), fabricated_data=None)], repeats=1)
+
+    def test_documented_example_is_valid(self):
+        doc = (
+            Path(evaluation.__file__).with_name("README.md").read_text(encoding="utf-8")
+        )
+        row = json.loads(doc.split("```json", 1)[1].split("```", 1)[0])
+        result = evaluate([dict(TRUTH[0], case_id="demo")], [row], repeats=1)
+        self.assertEqual(result["counts"]["correct_detection"], 1)
+
 
 if __name__ == "__main__":
     unittest.main()
