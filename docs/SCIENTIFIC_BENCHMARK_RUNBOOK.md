@@ -60,6 +60,91 @@ the scientific performance of the model.
    approved pin, authorized request and explicit batch limit to `run`.
    No unattended loop or automatic retry is authorized.
 
+## Offline operator preview
+
+Use this command for step 5 after completing steps 1–4. Run from the
+clean checkout recorded in the frozen manifest. Read `$pin` from the
+independently retained SHA-256 record (64 lowercase hex characters).
+Never calculate a replacement pin from the file being checked. Stop other
+writers and use an existing protected local directory outside Git for all
+paths. Manifest and ledger must be existing regular files. Checkpoint and
+guard must be regular files if present. Avoid symlinks, Windows device
+names, UNC paths and alternate data streams. Use a distinct checkpoint for
+each plan and a new output name for every preview.
+
+Supply `$ledgerId` and `$ledgerPathSha256` from the independent trusted
+record made when the shared ledger was provisioned or verified. Enter the
+ledger UUID exactly as recorded, in lowercase with hyphens.
+The second value is the lowercase SHA-256 of the
+UTF-8 bytes of the resolved absolute path string, exactly as recorded by
+the service, including case and separators. It does not hash SQLite file
+contents. Never derive either expected value from the selected database,
+the command's path argument or a new preview. Stop if the trusted record
+is missing or either value differs. The example illustrates a development
+pilot only.
+
+```powershell
+python -m scientific_benchmark.operator_preview `
+  --manifest "$HOME/.aes-private/dataset-v1.json" --manifest-pin $pin `
+  --ledger "$HOME/.aes-private/budget.sqlite3" `
+  --expected-ledger-id $ledgerId --expected-ledger-path-sha256 $ledgerPathSha256 `
+  --checkpoint "$HOME/.aes-private/development-pilot.json" `
+  --split development --repeats 3 --total-calls 2 --max-pln 1.01 `
+  --output "$HOME/.aes-private/development-preview-01.json"
+```
+
+The operator uses the [reviewed planning assumptions](API_PREFLIGHT_CONFIGURATION.md)
+including cache pricing, conversion, token bounds and the software budget.
+It explicitly requests medium reasoning effort and a 120-second timeout
+in the experiment identity.
+The plan binds the synthetic journal configuration
+`JournalConfig(journal_name="Synthetic benchmark", external_ai_allowed=True)`
+for identity compatibility. The service has an empty approval registry and
+an inert client. The CLI has no execution mode, credential input or network
+preflight. It opens the ledger with `BudgetController.open_existing` without
+provisioning, migration, reservation or settlement. SQLite still requires
+normal locking access. The CLI checks the path before opening the ledger
+and checks its UUID before preview. It also checks both values in the plan.
+
+Preview is a non-reserving snapshot. The CLI checks for checkpoint
+`.lock`, `.tmp` and `.guard.tmp` files before preview and again immediately
+before exclusive report creation. Either check stops on a detected writer
+or leftover file. These checks do not lock the checkpoint or prevent a
+writer from completing between checks or starting after the last check.
+Keep writers stopped and recheck the budget before any authorized work.
+
+Use `development` or `test`, positive integer repeats and a positive
+cumulative cap no greater than the full split plan. The CLI bounds the
+full plan at 100,000 case/repetition pairs to limit runner memory.
+Enter a positive PLN ceiling in plain decimal notation with up to 28
+digits on each side of the decimal point. Retain the same precision on
+resume because the serialized ceiling is part of the plan identity.
+
+The private JSON includes the runner's `identity` and `pin`. Standard
+output omits the identity. Both report `api_calls=0`, full split size
+including repetitions (`planned_calls`), cumulative cap (`total_calls`),
+and verified `completed_calls` and `pending_calls` within that cap.
+Both progress counts are null when history cannot be verified.
+`maximum_pln` covers the entire cap. Only outstanding calls must fit
+`remaining_pln`. Check `requires_reconciliation` independently of balance.
+
+- Exit 0 means the saved preview has `budget_ready=true`. No funds are
+  reserved and no scientific or financial approval is granted.
+- Exit 3 means the report was saved with `budget_ready=false`. Stop and
+  inspect history, funds, ceiling and reconciliation. Zero pending calls
+  means the allocation is complete.
+- Exit 2 indicates invalid CLI arguments. Exit 1 indicates a failed check
+  or file operation. Check the freeze, limits, ledger, checkpoint companions
+  and destination. Treat any interrupted output as incomplete. Never
+  overwrite it or clear locks or temporary files to bypass a failure.
+
+Malformed checkpoints always require investigation. Invalid JSON raises a
+value error handled by the runner as unverified history (exit 3 with both
+progress counts null). A structurally invalid object such as `{}` lacks the
+required identity and raises a key error outside that handler (exit 1,
+sanitized diagnostic and no report). Neither outcome establishes zero
+completed calls. Preserve the checkpoint and follow the incident procedure.
+
 ## Stop, reconcile or continue
 
 | Evidence | Operator action |

@@ -165,6 +165,13 @@ Follow the [SDK configuration](../docs/OPENAI_PROVIDER.md) and
 See the [local rehearsal and recovery steps](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md).
 There is no live benchmark CLI.
 
+The [M24.1 operator CLI](operator_preview.py) wraps `benchmark_runner.preview()`.
+It requires the independently retained manifest digest, ledger UUID and
+ledger path digest. Its non-reserving snapshot grants no authority to dispatch.
+Follow the [offline operator preview procedure](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md#offline-operator-preview)
+for the required private inputs, fixed planning profile, report and exit codes.
+The lightweight runner commands above still work without a freeze or ledger.
+
 ### M20.4 - Approved execution limits
 
 Before requesting authorization, use offline preview(service, ...) with

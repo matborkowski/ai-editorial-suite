@@ -113,6 +113,9 @@ python -m scientific_benchmark.benchmark_runner --split test
 ```
 
 These commands make zero API calls. The benchmark CLI prints plans only.
+For a frozen dataset and an existing shared ledger, the separate
+[offline operator preview](docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md#offline-operator-preview)
+checks the cumulative plan and saves a private JSON report without dispatch.
 The [preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md) records the historical M001 result. Explicit cache options and [cache-aware accounting](docs/API_BUDGET_CONTROL.md) have offline tests only. Further paid calls require a fresh review and explicit owner approval of scope and estimated cost.
 
 ## Scientific benchmark readiness
