@@ -76,6 +76,13 @@ python -m streamlit run streamlit_app.py --server.address 127.0.0.1 --browser.ga
 ```
 
 Open http://127.0.0.1:8501 if the browser does not open automatically.
+Use the sidebar to check the journal, choose a review mode, select the input
+and run the review. The main workspace shows warnings, summary cards and
+assessment statuses. Results appear only on the run triggered by the button.
+Changing inputs or modes clears the display. Built-in findings are listed
+from critical through major and minor to info, preserving order within each
+severity. Expand a finding or assessment provenance to inspect details.
+
 Generate sample manuscripts using `python -m examples.generate_benchmark`
 (if not already generated). Confirm synthetic classification before upload,
 select a DOCX and run screening. Uploaded files display only aggregate results.

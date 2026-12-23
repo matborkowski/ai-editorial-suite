@@ -8,12 +8,15 @@ from examples.generate_benchmark import CASES
 from src.editorial_pipeline.journal_config import load_journal_config
 from src.editorial_pipeline.ui_adapter import screen_synthetic_upload
 
+SEVERITIES = ("critical", "major", "minor", "info")
+SEVERITY_ICONS = {"critical": "🔴", "major": "🟠", "minor": "🟡", "info": "🔵"}
 
-def show_summary(summary):
-    st.subheader("Screening results")
-    left, right = st.columns(2)
-    left.metric("Total findings", summary.total_findings)
-    right.metric("Human verification", "Required")
+
+def ordered_findings(findings: list[dict]) -> list[dict]:
+    return sorted(findings, key=lambda finding: SEVERITIES.index(finding["severity"]))
+
+
+def show_statuses(summary):
     labels = {
         "no_issues_detected": "No issues detected",
         "issues_detected": "Issues detected",
@@ -21,9 +24,26 @@ def show_summary(summary):
         "not_applicable": "Not applicable",
         "insufficient_information": "Insufficient information",
     }
-    for category, status in summary.assessment_statuses.items():
-        name = category.value.replace("_", " ").capitalize()
-        st.write(f"**{name}:** {labels[status.value]}")
+    with st.container(horizontal=True, gap="medium", border=True):
+        for category, status in summary.assessment_statuses.items():
+            name = category.value.replace("_", " ").capitalize()
+            st.markdown(f"**{name}**  \n{labels[status.value]}", width="content")
+
+
+def show_summary(summary, severity_counts=None):
+    st.subheader("Screening results")
+    with st.container(horizontal=True, gap="small"):
+        st.metric("Total findings", summary.total_findings, border=True, width=160)
+        st.metric("Human verification", "Required", border=True, width=190)
+        if severity_counts is not None:
+            for severity in SEVERITIES:
+                st.metric(
+                    severity.capitalize(),
+                    severity_counts[severity],
+                    icon=SEVERITY_ICONS[severity],
+                    border=True,
+                    width=125,
+                )
     st.info(
         "Only deterministic checks were performed. Scope, methodology and statistics "
         "remain unassessed. Zero findings do not establish scientific validity."
@@ -34,8 +54,10 @@ def show_builtin():
     st.info(
         "Detailed review uses only freshly generated, built-in synthetic documents."
     )
-    case = st.selectbox("Benchmark manuscript", [item.filename for item in CASES])
-    if not st.button("Run detailed screening"):
+    case = st.sidebar.selectbox(
+        "Benchmark manuscript", [item.filename for item in CASES]
+    )
+    if not st.sidebar.button("Run detailed screening", type="primary", width="stretch"):
         return
     try:
         with st.spinner("Screening manuscript..."):
@@ -44,34 +66,43 @@ def show_builtin():
         st.error("Built-in screening failed.")
         return
 
-    show_summary(result["summary"])
-    columns = st.columns(4)
-    for column, severity in zip(
-        columns, ("critical", "major", "minor", "info"), strict=True
-    ):
-        column.metric(severity.capitalize(), result["severity_counts"][severity])
+    show_summary(result["summary"], result["severity_counts"])
+    show_statuses(result["summary"])
+    show_editorial_findings(result)
+    st.caption("Built-in synthetic results only. No external model calls or export.")
+
+
+def show_finding_description(finding):
+    st.text(finding["description"])
+    st.caption("Recommended editorial action")
+    st.text(finding["recommended_action"])
+
+
+def show_editorial_findings(result):
     st.subheader("Editorial findings")
     if not result["findings"]:
         st.info("No deterministic findings in this fixture.")
-    for finding in result["findings"]:
+    for finding in ordered_findings(result["findings"]):
         with st.expander(
-            f"{finding['severity'].upper()} | {finding['id']} | {finding['title']}"
+            f"{finding['severity'].upper()} | {finding['id']} | {finding['title']}",
+            icon=SEVERITY_ICONS[finding["severity"]],
+            expanded=False,
         ):
-            st.text(finding["description"])
-            st.caption("Recommended editorial action")
-            st.text(finding["recommended_action"])
-            st.caption("Source evidence")
-            if not finding["evidence"]:
-                st.text("No source quote supplied; human verification required.")
-            for evidence in finding["evidence"]:
-                st.text(f"{evidence['block_id']} | {evidence['status'].upper()}")
-                st.text(evidence["quote"])
+            description, source = st.columns(2, gap="large")
+            with description:
+                show_finding_description(finding)
+            with source:
+                st.caption("Source evidence")
+                if not finding["evidence"]:
+                    st.text("No source quote supplied; human verification required.")
+                for evidence in finding["evidence"]:
+                    st.text(f"{evidence['block_id']} | {evidence['status'].upper()}")
+                    st.text(evidence["quote"])
     if result["scientific_issues_not_assessed"]:
         st.subheader("Seeded scientific issues — not evaluated")
         st.caption("Fixture annotations, not findings generated by the engine.")
         for issue in result["scientific_issues_not_assessed"]:
             st.text(issue)
-    st.caption("Built-in synthetic results only. No external model calls or export.")
 
 
 def show_methodology():
@@ -86,10 +117,12 @@ def show_methodology():
         "invalid_offset": "Reject an invalid source range",
         "copied_source": "Reject reproduced source text",
     }
-    case = st.selectbox(
+    case = st.sidebar.radio(
         "Methodology scenario", SCENARIOS, format_func=labels.__getitem__
     )
-    if not st.button("Run methodology simulation"):
+    if not st.sidebar.button(
+        "Run methodology simulation", type="primary", width="stretch"
+    ):
         return
     try:
         with st.spinner("Running offline simulation..."):
@@ -99,13 +132,17 @@ def show_methodology():
         return
 
     summary = result["summary"]
-    columns = st.columns(3)
+    st.subheader("Simulation results")
     simulated_count = len(result["findings"])
-    columns[0].metric(
-        "Deterministic findings", summary.total_findings - simulated_count
-    )
-    columns[1].metric("Simulated findings", simulated_count)
-    columns[2].metric("Total findings", summary.total_findings)
+    with st.container(horizontal=True, gap="small"):
+        st.metric(
+            "Deterministic findings",
+            summary.total_findings - simulated_count,
+            border=True,
+            width=210,
+        )
+        st.metric("Simulated findings", simulated_count, border=True, width=190)
+        st.metric("Total findings", summary.total_findings, border=True, width=160)
     st.caption("Human verification: Required")
     st.text("Pipeline status: " + summary.status.value.upper())
     st.text("Methodology status: " + result["methodology_status"].upper())
@@ -116,6 +153,12 @@ def show_methodology():
         )
     if result["error_code"] is not None:
         st.text("Failure code: " + result["error_code"])
+    show_statuses(summary)
+    show_methodology_findings(result)
+    st.caption("Built-in synthetic fixture only. No external model calls or export.")
+
+
+def show_methodology_findings(result):
     st.text(result["assessment_summary"])
     if result["provenance"] is not None:
         provenance = result["provenance"]
@@ -123,46 +166,51 @@ def show_methodology():
             f"Reported source coverage: {provenance['assessed_block_count']} / "
             f"{provenance['supplied_block_count']} blocks"
         )
-        with st.expander("Assessment provenance"):
+        with st.expander("Assessment provenance", expanded=False):
             for key, value in provenance.items():
                 st.text(f"{key}: {value}")
     st.subheader("Simulated methodology findings")
     if not result["findings"]:
         st.info("No accepted simulated findings.")
-    for finding in result["findings"]:
+    for finding in ordered_findings(result["findings"]):
         with st.expander(
-            f"{finding['severity'].upper()} | {finding['id']} | {finding['title']}"
+            f"{finding['severity'].upper()} | {finding['id']} | {finding['title']}",
+            icon=SEVERITY_ICONS[finding["severity"]],
+            expanded=False,
         ):
-            st.caption("Finding type: " + finding["finding_kind"].replace("_", " "))
-            st.text(finding["description"])
-            st.caption("Recommended editorial action")
-            st.text(finding["recommended_action"])
-            st.caption("Source location (not a quotation)")
-            if not finding["references"]:
-                st.text("No specific source reference. Human verification required.")
-            for reference in finding["references"]:
-                st.text(
-                    f"{reference['block_id']} | "
-                    f"{reference['start_offset']}–{reference['end_offset']} | "
-                    f"{reference['status'].upper()}"
-                )
-                st.text(reference["rationale"])
+            description, source = st.columns(2, gap="large")
+            with description:
+                st.caption("Finding type: " + finding["finding_kind"].replace("_", " "))
+                show_finding_description(finding)
+            with source:
+                st.caption("Source location (not a quotation)")
+                if not finding["references"]:
+                    st.text(
+                        "No specific source reference. Human verification required."
+                    )
+                for reference in finding["references"]:
+                    st.text(
+                        f"{reference['block_id']} | "
+                        f"{reference['start_offset']}–{reference['end_offset']} | "
+                        f"{reference['status'].upper()}"
+                    )
+                    st.text(reference["rationale"])
     st.subheader("Assessment limitations")
     for limitation in result["limitations"]:
         st.text(limitation)
-    st.caption("Built-in synthetic fixture only. No external model calls or export.")
 
 
 def main():
-    st.set_page_config(page_title="AI Editorial Suite", layout="centered")
+    st.set_page_config(page_title="AI Editorial Suite", layout="wide")
     st.title("AI Editorial Suite")
     st.caption("Scientific manuscript pre-desk review | Offline demo")
     st.warning(
         "Synthetic documents only. Never upload real manuscripts, unpublished "
         "submissions or confidential data."
     )
-    st.text("Journal: " + load_journal_config().journal_name)
-    mode = st.radio(
+    st.sidebar.header("Review settings")
+    st.sidebar.text("Journal: " + load_journal_config().journal_name)
+    mode = st.sidebar.radio(
         "Review mode",
         ["Upload DOCX", "Built-in detailed review", "Built-in methodology simulation"],
     )
@@ -172,15 +220,22 @@ def main():
     if mode == "Built-in detailed review":
         show_builtin()
         return
-    confirmed = st.checkbox("I confirm that this document is entirely synthetic.")
+    st.sidebar.warning(
+        "Synthetic DOCX only. Never upload real or confidential manuscripts."
+    )
+    confirmed = st.sidebar.checkbox(
+        "I confirm that this document is entirely synthetic."
+    )
     if not confirmed:
         st.info("Confirm the document classification to enable upload.")
         return
 
-    uploaded = st.file_uploader(
+    uploaded = st.sidebar.file_uploader(
         "Upload manuscript (DOCX, 25 MiB maximum)", type=["docx"]
     )
-    if not st.button("Run screening", disabled=uploaded is None):
+    if not st.sidebar.button(
+        "Run screening", disabled=uploaded is None, type="primary", width="stretch"
+    ):
         return
     if uploaded is None:
         return
@@ -195,6 +250,7 @@ def main():
         return
 
     show_summary(summary)
+    show_statuses(summary)
     st.caption("Aggregate results only. No external model calls or report export.")
 
 
