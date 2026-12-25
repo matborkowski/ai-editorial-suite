@@ -150,6 +150,14 @@ Parser coverage is incomplete. Legacy deterministic evidence verification uses e
 
 See [MVP specification](docs/MVP_SPECIFICATION.md), [privacy policy](docs/PRIVACY_POLICY.md), [LLM integration design](docs/LLM_INTEGRATION_DESIGN.md) and [LLM methodology PR checklist](docs/PR_CHECKLIST_LLM_METHODOLOGY.md). The privacy policy does not independently verify declared permissions. Do not process real confidential manuscripts or commit them to this public repository.
 
+
+## Real-document feasibility pilot
+
+A separate [real-document pilot protocol](docs/REAL_DOCUMENT_PILOT_PROTOCOL.md)
+registers an authorized public research preprint, its version of record and a
+review article for local deterministic CLI screening. The pilot is separate
+from the frozen synthetic benchmark; no real-document LLM processing is approved.
+
 ## License
 
 MIT — see [LICENSE](LICENSE).
