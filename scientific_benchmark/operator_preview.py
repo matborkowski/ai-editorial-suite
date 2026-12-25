@@ -36,6 +36,7 @@ BUDGET = BudgetConfig(
 )
 # The runner materializes every case/repetition pair, even for a small pilot.
 MAX_PLAN_SIZE = 100_000
+INPUT_TOKEN_BOUND = 20000
 
 
 class _Parser(argparse.ArgumentParser):
@@ -44,8 +45,11 @@ class _Parser(argparse.ArgumentParser):
         super().error("Invalid preview arguments. See --help.")
 
 
-def _arguments(argv: list[str] | None) -> argparse.Namespace:
-    parser = _Parser(description=__doc__, allow_abbrev=False)
+def _arguments(argv: list[str] | None, *, live: bool = False) -> argparse.Namespace:
+    parser = _Parser(
+        description="Approved synthetic benchmark batch" if live else __doc__,
+        allow_abbrev=False,
+    )
     for name in ("manifest", "ledger", "checkpoint", "output"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--manifest-pin", required=True, help="Independent SHA-256")
@@ -61,7 +65,18 @@ def _arguments(argv: list[str] | None) -> argparse.Namespace:
     parser.add_argument("--repeats", type=int, required=True)
     parser.add_argument("--total-calls", type=int, required=True, help="Cumulative cap")
     parser.add_argument("--max-pln", required=True, help="Positive decimal ceiling")
+    if live:
+        parser.add_argument("--execute", action="store_true", required=True)
+        parser.add_argument("--approved-pin", required=True)
+        parser.add_argument("--expected-completed", type=int, required=True)
+        parser.add_argument("--max-calls", type=int, required=True)
     args = parser.parse_args(argv)
+    if live and (
+        not re.fullmatch(r"[0-9a-f]{64}", args.approved_pin)
+        or args.expected_completed < 0
+        or args.max_calls < 1
+    ):
+        parser.error("Invalid batch approval")
     if not re.fullmatch(
         r"[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", args.expected_ledger_id
     ):
@@ -129,7 +144,17 @@ def _check_checkpoint(checkpoint: Path) -> tuple[Path, ...]:
     return guard, lock, *temporary
 
 
-def _report(args: argparse.Namespace) -> dict:
+def _provider(client=None) -> OpenAIProvider:
+    return OpenAIProvider(
+        model_id="gpt-6.2-sol",
+        client=client,
+        max_output_tokens=BUDGET.reserve_output_tokens,
+        reasoning_effort="medium",
+        timeout_seconds=120.0,
+    )
+
+
+def _prepare(args: argparse.Namespace) -> tuple[dict, BudgetController, dict]:
     manifest = _private_path(args.manifest)
     ledger = _private_path(args.ledger)
     checkpoint = args.checkpoint
@@ -157,19 +182,12 @@ def _report(args: argparse.Namespace) -> dict:
     if budget.ledger_id != args.expected_ledger_id:
         raise ValueError("Unexpected ledger identity")
     service = ExternalMethodologyService(
-        provider=OpenAIProvider(
-            model_id="gpt-6.2-sol",
-            client=object(),
-            max_output_tokens=BUDGET.reserve_output_tokens,
-            reasoning_effort="medium",
-            timeout_seconds=120.0,
-        ),
+        provider=_provider(client=object()),
         registry=ProviderRegistry(),
         budget=budget,
-        input_token_bound=20000,
+        input_token_bound=INPUT_TOKEN_BOUND,
     )
-    plan = benchmark_runner.preview(
-        service,
+    plan_options = dict(
         # Bind the intended journal policy to the pin. The registry denies all calls.
         config=JournalConfig(
             journal_name="Synthetic benchmark", external_ai_allowed=True
@@ -182,6 +200,7 @@ def _report(args: argparse.Namespace) -> dict:
         total_calls=args.total_calls,
         max_pln=args.max_pln,
     )
+    plan = benchmark_runner.preview(service, **plan_options)
     budget_identity = plan["identity"]["experiment_settings"]["budget"]
     if (
         budget_identity["ledger_id"] != args.expected_ledger_id
@@ -189,7 +208,7 @@ def _report(args: argparse.Namespace) -> dict:
     ):
         raise ValueError("Preview ledger identity mismatch")
     pending = plan["pending_calls"]
-    return {
+    report = {
         "mode": "offline_preview",
         "api_calls": 0,
         "planned_calls": planned,
@@ -203,6 +222,22 @@ def _report(args: argparse.Namespace) -> dict:
         "pin": plan["pin"],
         "identity": plan["identity"],
     }
+    return report, budget, plan_options
+
+
+def _report(args: argparse.Namespace) -> dict:
+    report, _, _ = _prepare(args)
+    return report
+
+
+def _write_report(args: argparse.Namespace, report: dict) -> None:
+    data = json.dumps(report, indent=2, allow_nan=False) + "\n"
+    _check_checkpoint(args.checkpoint)
+    fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as stream:
+        stream.write(data)
+        stream.flush()
+        os.fsync(stream.fileno())
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -211,13 +246,7 @@ def main(argv: list[str] | None = None) -> int:
         args.output = _private_path(args.output, optional=True)
         args.checkpoint = _private_path(args.checkpoint, optional=True)
         report = _report(args)
-        data = json.dumps(report, indent=2, allow_nan=False) + "\n"
-        _check_checkpoint(args.checkpoint)
-        fd = os.open(args.output, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
-        with os.fdopen(fd, "w", encoding="utf-8") as stream:
-            stream.write(data)
-            stream.flush()
-            os.fsync(stream.fileno())
+        _write_report(args, report)
     except Exception:
         print(
             "Offline preview failed. Check private paths, freeze and ledger.",

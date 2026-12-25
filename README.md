@@ -116,6 +116,10 @@ These commands make zero API calls. The benchmark CLI prints plans only.
 For a frozen dataset and an existing shared ledger, the separate
 [offline operator preview](docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md#offline-operator-preview)
 checks the cumulative plan and saves a private JSON report without dispatch.
+The separate [approved local batch launcher](docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md#approved-local-batch-launcher)
+requires current authorization, the original approved plan pin and an explicit
+starting count and batch limit. It rechecks the plan and budget before using
+the shared service; it is not enabled in CI or the UI.
 The [preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md) records the historical M001 result. Explicit cache options and [cache-aware accounting](docs/API_BUDGET_CONTROL.md) have offline tests only. Further paid calls require a fresh review and explicit owner approval of scope and estimated cost.
 
 ## Scientific benchmark readiness

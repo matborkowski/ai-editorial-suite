@@ -1179,3 +1179,37 @@ def test_cr44_interrupt_after_dispatch_before_response(isolated_plan):
     with pytest.raises(ValueError, match="Unresolved"):
         benchmark_runner.run(env.service, **env.options)
     env.client.responses.parse.assert_called_once()
+
+
+def test_expected_completed_calls_prevents_replay_under_lock(env):
+    options = approved(env.service, **env.options)
+    benchmark_runner.run(env.service, **options, expected_completed_calls=0)
+    assert env.client.responses.parse.call_count == 1
+    with pytest.raises(ValueError, match="Approved batch progress changed"):
+        benchmark_runner.run(env.service, **options, expected_completed_calls=0)
+    assert env.client.responses.parse.call_count == 1
+    assert not Path(str(options["checkpoint"]) + ".lock").exists()
+    benchmark_runner.run(env.service, **options, expected_completed_calls=1)
+    assert env.client.responses.parse.call_count == 2
+
+
+@pytest.mark.parametrize("count", [-1, True, 0.5])
+def test_invalid_expected_completed_calls(env, count):
+    with pytest.raises(ValueError, match="Invalid approved starting count"):
+        benchmark_runner.run(
+            env.service,
+            **approved(env.service, **env.options),
+            expected_completed_calls=count,
+        )
+    env.client.responses.parse.assert_not_called()
+
+
+@pytest.mark.parametrize("suffix", [".tmp", ".guard.tmp"])
+def test_approved_batch_rejects_temporary_companions(env, suffix):
+    options = approved(env.service, **env.options)
+    companion = Path(str(options["checkpoint"]) + suffix)
+    companion.write_text("interrupted")
+    with pytest.raises(ValueError, match="Unresolved checkpoint temporary file"):
+        benchmark_runner.run(env.service, **options, expected_completed_calls=0)
+    env.client.responses.parse.assert_not_called()
+    assert companion.read_text() == "interrupted"

@@ -46,7 +46,7 @@ the scientific performance of the model.
    synthetic API request and an enabled journal policy. Route only through
    `ExternalMethodologyService`. Use the [client controls](OPENAI_PROVIDER.md).
    Disable automatic retries, redirects, environment proxies and debug logging.
-   Reject CI and unreviewed proxy mounts. No live launcher is supplied.
+   Reject CI and unreviewed proxy mounts. Review the local batch launcher below.
 5. Call `preview` offline using the reviewed service, journal configuration,
    split, repetitions, private checkpoint path, manifest and its trusted
    digest, cumulative call cap and Decimal cost ceiling. Save the identity,
@@ -55,7 +55,7 @@ the scientific performance of the model.
    reconciliation flag and a positive expected pending count. Check locks
    separately. Preview grants no authority and reserves no money.
 6. Obtain explicit owner approval for the plan, maximum calls, cost and
-   batch scope. Retain the approved plan pin independently. Stop on any
+   batch scope, including the expected completed count. Retain the approved plan pin independently. Stop on any
    discrepancy. A trusted caller may then pass the same plan, original
    approved pin, authorized request and explicit batch limit to `run`.
    No unattended loop or automatic retry is authorized.
@@ -144,6 +144,57 @@ progress counts null). A structurally invalid object such as `{}` lacks the
 required identity and raises a key error outside that handler (exit 1,
 sanitized diagnostic and no report). Neither outcome establishes zero
 completed calls. Preserve the checkpoint and follow the incident procedure.
+
+## Approved local batch launcher
+
+`scientific_benchmark.operator_run` is a separate, local-only execution
+entry point. It makes no calls without the explicit `--execute` flag and
+all required approval arguments. Complete steps 1–6 above before invoking
+it. The example is illustrative, not an authorization. Use the same
+trusted pins, split, repetitions, cumulative cap, cost ceiling and
+checkpoint as the reviewed offline preview. Choose a new receipt path
+outside Git. Use a protected local environment with the dedicated project
+credential already configured; never put the key on the command line.
+Confirm the current project, rates and available funding separately.
+
+```powershell
+python -m scientific_benchmark.operator_run --execute `
+  --manifest "$HOME/.aes-private/dataset-v1.json" --manifest-pin $pin `
+  --ledger "$HOME/.aes-private/budget.sqlite3" `
+  --expected-ledger-id $ledgerId --expected-ledger-path-sha256 $ledgerPathSha256 `
+  --checkpoint "$HOME/.aes-private/development-pilot.json" `
+  --split development --repeats 3 --total-calls 2 --max-pln 1.01 `
+  --approved-pin $approvedPlanPin --expected-completed 0 --max-calls 2 `
+  --output "$HOME/.aes-private/development-batch-preflight-01.json"
+```
+
+The independently retained `$approvedPlanPin` is the plan pin from the
+reviewed preview, not its manifest pin. Never derive a replacement from the
+launcher or a changed plan. `--expected-completed` and `--max-calls` are
+explicitly approved batch limits. The launcher rejects CI/SDK logging,
+rechecks the original plan, verified progress and budget using the inert
+preview, and creates a new private pre-dispatch receipt exclusively. Its
+`api_calls=0` describes only that snapshot. The receipt adds the approved
+starting count and batch limit. It does not record post-dispatch costs.
+Only then does the adapter create its isolated client with no retries,
+redirects or environment proxies. The exact registry pair authorizes
+synthetic input only. The runner rechecks the approved plan and starting
+progress under the checkpoint lock, and the service reserves and settles
+costs in the shared ledger. There is no unattended batch loop or retry.
+
+Exit 0 reports a paused or completed allocation with aggregate counts.
+Exit 3 reports a stopped run; exit 1 indicates an exception and can occur
+before or after dispatch. Exit 2 indicates invalid arguments. On failure or
+interruption inspect the original checkpoint, receipt, guard and ledger;
+no exit code establishes zero cost. Preserve all files. Resume only after
+verified, reconciled history, a fresh offline preview, unchanged plan pin,
+current owner approval of the remaining batch, and a new receipt name.
+A stale approved starting count is rejected even if the plan pin is valid.
+Do not extend a pilot's cumulative cap. Review the complete allocation
+before any new experiment. This launcher is a trusted local operator tool,
+not authentication of the operator or proof of account billing or of
+review completion. No manuscript uploads or real manuscript dispatch are
+permitted.
 
 ## Stop, reconcile or continue
 

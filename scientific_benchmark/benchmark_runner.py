@@ -1,4 +1,4 @@
-"""Checkpointed benchmark execution through AES; no live CLI or implicit credentials."""
+"""Checkpointed benchmark execution through AES; this CLI only plans runs."""
 
 import argparse
 import hashlib
@@ -240,6 +240,7 @@ def run(
     request,
     max_calls,
     approved_pin,
+    expected_completed_calls=None,
 ):
     """Explicitly supplied service only; single writer; stop on any failed call.
 
@@ -250,6 +251,10 @@ def run(
         raise TypeError("Expected trusted ExternalMethodologyService")
     if type(max_calls) is not int or max_calls < 1:
         raise ValueError("Explicit positive max_calls required")
+    if expected_completed_calls is not None and (
+        type(expected_completed_calls) is not int or expected_completed_calls < 0
+    ):
+        raise ValueError("Invalid approved starting count")
     request = ProcessingRequest.model_validate(request)
     config = JournalConfig.model_validate(config)
     if (
@@ -279,9 +284,17 @@ def run(
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
+        if expected_completed_calls is not None:
+            for path in (checkpoint, _guard_path(checkpoint)):
+                if os.path.lexists(path.with_suffix(path.suffix + ".tmp")):
+                    raise ValueError("Unresolved checkpoint temporary file")
         state, done, models = _resume_state(
             checkpoint, service, cases, identity, approved_pin
         )
+        if expected_completed_calls is not None and (
+            len(done) != expected_completed_calls or max_calls > total_calls - len(done)
+        ):
+            raise ValueError("Approved batch progress changed")
         unit, available, blocked = service.benchmark_availability()
         if blocked:
             raise ValueError("Budget ledger requires reconciliation")

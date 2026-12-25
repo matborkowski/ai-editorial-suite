@@ -163,7 +163,10 @@ Open an existing benchmark ledger with `BudgetController.open_existing`.
 Follow the [SDK configuration](../docs/OPENAI_PROVIDER.md) and
 [recovery procedure](../docs/API_BUDGET_CONTROL.md#benchmark-recovery).
 See the [local rehearsal and recovery steps](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md).
-There is no live benchmark CLI.
+The runner CLI remains offline. A separate [local batch launcher](operator_run.py)
+requires an independently approved plan pin, expected completed count,
+explicit batch limit and current owner authorization. Follow the
+[local execution procedure](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md#approved-local-batch-launcher).
 
 The [M24.1 operator CLI](operator_preview.py) wraps `benchmark_runner.preview()`.
 It requires the independently retained manifest digest, ledger UUID and

@@ -5,15 +5,28 @@ import shutil
 import stat
 from decimal import Decimal
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import Mock
 
 import pytest
 
-from scientific_benchmark import benchmark_runner, freeze, operator_preview
+from scientific_benchmark import (
+    benchmark_runner,
+    freeze,
+    operator_preview,
+    operator_run,
+)
 from src.editorial_pipeline.screening.budget_controller import BudgetController
 from src.editorial_pipeline.screening.external_methodology import (
     ExternalMethodologyService,
 )
+from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening.llm_provider_openai import OpenAIProvider
+from src.editorial_pipeline.screening_models import AssessmentStatus
+
+REAL_RUN = benchmark_runner.run
+REAL_ASSESS = ExternalMethodologyService.assess
+REAL_PROVIDER_ASSESS = OpenAIProvider.assess_with_usage
 
 
 @pytest.fixture
@@ -415,3 +428,124 @@ def test_fail_closed(options, problem, tmp_path, capsys):
     assert str(tmp_path) not in capsys.readouterr().err
     if problem == "legacy":
         assert options["ledger"].read_bytes() == b""
+
+
+@pytest.fixture
+def approved_batch(options, monkeypatch, tmp_path):
+    for key in ("CI", "GITHUB_ACTIONS", "OPENAI_LOG"):
+        monkeypatch.delenv(key, raising=False)
+    assert invoke(options) == 0
+    report = json.loads(options["output"].read_text())
+    options.update(
+        {
+            "output": tmp_path / "batch1.json",
+            "approved-pin": report["pin"],
+            "expected-completed": 0,
+            "max-calls": 1,
+        }
+    )
+    return options
+
+
+def invoke_live(options, *, execute=True):
+    argv = [arg for name, value in options.items() for arg in (f"--{name}", str(value))]
+    return operator_run.main([*argv, *(["--execute"] if execute else [])])
+
+
+def test_live_requires_explicit_execute(approved_batch):
+    with pytest.raises(SystemExit) as exc:
+        invoke_live(approved_batch, execute=False)
+    assert exc.value.code == 2
+    assert not approved_batch["output"].exists()
+
+
+@pytest.mark.parametrize("env", ["CI", "GITHUB_ACTIONS", "OPENAI_LOG"])
+def test_live_denied_environment(approved_batch, monkeypatch, env):
+    monkeypatch.setenv(env, "")
+    assert invoke_live(approved_batch) == 1
+    assert not approved_batch["output"].exists()
+
+
+@pytest.mark.parametrize(
+    ("key", "value"),
+    [("approved-pin", "0" * 64), ("expected-completed", 1), ("max-calls", 3)],
+)
+def test_live_denied_wrong_scope(approved_batch, key, value, capsys):
+    approved_batch[key] = value
+    assert invoke_live(approved_batch) == 1
+    assert not approved_batch["output"].exists()
+    assert not approved_batch["checkpoint"].exists()
+    assert str(approved_batch["ledger"]) not in capsys.readouterr().err
+
+
+@pytest.fixture
+def mock_live_sdk(monkeypatch):
+    monkeypatch.setattr(benchmark_runner, "run", REAL_RUN)
+    monkeypatch.setattr(ExternalMethodologyService, "assess", REAL_ASSESS)
+    monkeypatch.setattr(OpenAIProvider, "assess_with_usage", REAL_PROVIDER_ASSESS)
+    clients = []
+    parse = Mock(
+        return_value=SimpleNamespace(
+            status="completed",
+            model="test-model-snapshot",
+            id="resp_mock",
+            output_parsed=LLMAssessmentResponse(
+                status=AssessmentStatus.NO_ISSUES_DETECTED, assessed_block_ids=("b001",)
+            ),
+            usage=SimpleNamespace(input_tokens=100, output_tokens=10),
+        )
+    )
+
+    class SDK:
+        def __init__(self, *, timeout, max_retries, base_url, http_client):
+            self.timeout = timeout
+            self.max_retries = max_retries
+            self.base_url = base_url
+            self._client = http_client
+            self.responses = SimpleNamespace(parse=parse)
+            clients.append(self)
+
+        def close(self):
+            self._client.close()
+
+    monkeypatch.setattr(
+        "src.editorial_pipeline.screening.llm_provider_openai.OpenAI", SDK
+    )
+    return parse, clients
+
+
+def test_live_batch_resume_and_replay(approved_batch, mock_live_sdk, capsys, tmp_path):
+    parse, clients = mock_live_sdk
+    assert invoke_live(approved_batch) == 0
+    receipt = json.loads(approved_batch["output"].read_text())
+    assert receipt["api_calls"] == 0  # Receipt is a pre-dispatch snapshot.
+    assert receipt["approved_batch_max_calls"] == 1
+    assert receipt["approved_start_completed_calls"] == 0
+    assert parse.call_count == 1
+    assert clients[0]._client.is_closed
+    assert '"run_status": "paused"' in capsys.readouterr().out
+    approved_batch["output"] = tmp_path / "batch2.json"
+    assert invoke_live(approved_batch) == 1  # Cannot replay starting count zero.
+    assert parse.call_count == 1
+    assert not approved_batch["output"].exists()
+    approved_batch["expected-completed"] = 1
+    assert invoke_live(approved_batch) == 0
+    assert parse.call_count == 2
+    assert clients[1]._client.is_closed
+    assert '"run_status": "completed"' in capsys.readouterr().out
+    approved_batch["output"] = tmp_path / "batch3.json"
+    assert invoke_live(approved_batch) == 1
+    assert parse.call_count == 2
+
+
+def test_live_failure_stops_and_sanitizes(approved_batch, mock_live_sdk, capsys):
+    parse, clients = mock_live_sdk
+    parse.side_effect = RuntimeError("private payload")
+    assert invoke_live(approved_batch) == 3
+    assert parse.call_count == 1
+    assert clients[0]._client.is_closed
+    state = json.loads(approved_batch["checkpoint"].read_text())
+    assert state["run_status"] == "stopped"
+    assert state["records"][0]["status"] == "unresolved"
+    assert "private payload" not in capsys.readouterr().out
+    assert "private payload" not in json.dumps(state)
