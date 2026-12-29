@@ -101,6 +101,45 @@ loss of unrelated project charges cannot be ruled out locally. Confirm
 project-wide billing separately. Never start a fresh ledger to recover
 from lost state.
 
+### Owner re-enrollment B before the first benchmark attempt
+
+This exception covers loss of the original independent ledger identity
+record after migration, before any benchmark attempt. It permits a new
+prospective baseline for offline preview only. Historical ledger identity
+remains unverified. A coordinated replacement of local evidence could pass
+these checks. File hashes establish consistency with retained records only.
+
+1. Stop all writers. Preserve the existing ledger, pre-migration backup,
+   original smoke receipt and incident evidence outside Git. Stop on any
+   sidecar, pending operation, previous plan to resume, checkpoint, guard,
+   lock, attempt or indication of rollback. Do not repair or replace files.
+2. On read-only copies check SQLite integrity, migration fields, exactly one
+   well-formed ledger UUID and zero benchmark attempts. Compare all legacy
+   transaction fields against the backup. Require a single settled smoke
+   transaction, no pending or uncertain charges, and agreement with the
+   original smoke receipt and independently reviewed provider usage and
+   billing, allowing for documented conversion and display rounding.
+3. Preserve a verified snapshot and an incident report binding the input
+   hashes. Record the missing original identity and the limits of the
+   evidence. Recheck all inputs against the report before and after the
+   owner's explicit local decision. Reject unexplained differences.
+4. Only the owner may accept custody and establish a new baseline. Record
+   the UUID from the reviewed snapshot and the UTF-8 SHA-256 of the fixed,
+   resolved ledger path in a new, exclusive record. Include the UTC decision
+   time, evidence references, version 1, decision `OWNER_REENROLLED_B`,
+   `original_identity_verified=false`, `prior_plan_resume=false` and
+   `api_authorized=false`. Never overwrite or silently regenerate a record.
+5. Keep a protected external copy of the record and retain its SHA-256
+   independently. Verify the record against that digest before each use.
+   Compare both identity fields with the selected ledger and confirm that
+   the snapshot and current ledger still match before the first preview.
+   Stop on any missing evidence, uncertainty or mismatch.
+
+Follow the [offline preview procedure](SCIENTIFIC_BENCHMARK_RUNBOOK.md#offline-operator-preview).
+These checks are manual prerequisites. The CLI cannot establish provenance
+or enforce the owner's decision. This exception grants no live execution,
+prior-plan resumption, budget reset or change to the normal live controls.
+
 ## Known limitations
 
 - Undispatched reservations may remain charged after an interrupted or denied dispatch. Administrative reconciliation is not implemented.

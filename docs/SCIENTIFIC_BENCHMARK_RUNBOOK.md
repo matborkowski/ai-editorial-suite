@@ -72,6 +72,14 @@ guard must be regular files if present. Avoid symlinks, Windows device
 names, UNC paths and alternate data streams. Use a distinct checkpoint for
 each plan and a new output name for every preview.
 
+For offline preview only, an owner who has completed every step of
+[re-enrollment B](API_BUDGET_CONTROL.md#owner-re-enrollment-b-before-the-first-benchmark-attempt)
+may use the separately retained new owner record in place of the missing
+original provisioning record. Verify its independently retained digest,
+decision and restrictions first. Use its recorded values as the expected
+inputs below. Stop if either comparison fails. Do not use a preview based
+on this exception as authority to launch or resume a paid batch.
+
 Supply `$ledgerId` and `$ledgerPathSha256` from the independent trusted
 record made when the shared ledger was provisioned or verified. Enter the
 ledger UUID exactly as recorded, in lowercase with hyphens.
