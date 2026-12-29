@@ -1,5 +1,6 @@
 import re
 from collections import Counter
+from copy import deepcopy
 from io import BytesIO
 from os import fstat
 from pathlib import Path
@@ -9,6 +10,8 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
+from docx.oxml import OxmlElement
+from docx.oxml.ns import qn
 from docx.shared import Pt
 from docx.table import Table
 from docx.text.paragraph import Paragraph
@@ -299,6 +302,40 @@ def heading_level(paragraph: Paragraph) -> int | None:
     return None
 
 
+_SYMBOL_MARK = "\ue000"
+_SYMBOL_RANGE = re.compile(
+    r"(\b(?:Tables?\s+|Figures?\s+|Figs?(?:\.\s*|\s+))[1-9][0-9]*\s*)"
+    + _SYMBOL_MARK
+    + r"(?=\s*[1-9][0-9]*(?!\w|\.\d))",
+    re.IGNORECASE,
+)
+_RUN_SYMBOLS = "./w:r/w:sym | ./w:hyperlink/w:r/w:sym"
+
+
+def _paragraph_text(paragraph: Paragraph) -> str:
+    """Recover a Word Symbol minus only at a numeric reference boundary."""
+    original = paragraph.text
+    if _SYMBOL_MARK in original or not paragraph._p.xpath(_RUN_SYMBOLS):
+        return original
+
+    # Let python-docx handle all other text, tabs, links and breaks as usual.
+    # Work on a copy so extraction never changes the source XML.
+    copy = deepcopy(paragraph._p)
+    for node in copy.xpath(_RUN_SYMBOLS):
+        if (
+            node.get(qn("w:font"), "").casefold() == "symbol"
+            and node.get(qn("w:char"), "").upper() == "F02D"
+        ):
+            marker = OxmlElement("w:t")
+            marker.text = _SYMBOL_MARK
+            node.getparent().replace(node, marker)
+
+    marked = copy.text
+    if marked.replace(_SYMBOL_MARK, "") != original:
+        return original
+    return _SYMBOL_RANGE.sub(r"\g<1>-", marked).replace(_SYMBOL_MARK, "")
+
+
 def extract_table_text(table: Table) -> str:
 
     rows = []
@@ -443,7 +480,7 @@ def extract_manuscript(
         if paragraph_number <= 3:
             opening.append(item)
 
-        text = item.text.strip()
+        text = _paragraph_text(item).strip()
 
         style = item.style.name.lower() if item.style else ""
 
