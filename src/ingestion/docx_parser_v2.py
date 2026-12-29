@@ -1,4 +1,5 @@
 import re
+from collections import Counter
 from io import BytesIO
 from os import fstat
 from pathlib import Path
@@ -8,6 +9,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, BadZipFile, ZipFile
 
 from docx import Document
 from docx.opc.exceptions import PackageNotFoundError
+from docx.shared import Pt
 from docx.table import Table
 from docx.text.paragraph import Paragraph
 
@@ -153,6 +155,99 @@ ADMINISTRATIVE_SECTIONS = frozenset(
 )
 
 
+def _style_size(style) -> int | None:
+    seen = set()
+    while style is not None and style.style_id not in seen:
+        seen.add(style.style_id)
+        if style.font.size is not None:
+            return style.font.size
+        style = style.base_style
+    return None
+
+
+def _dominant_size(paragraph: Paragraph) -> int | None:
+    """Require a known size for at least two thirds of the letters."""
+    total = sum(ch.isalpha() for ch in paragraph.text)
+    if not total:
+        return None
+    sizes: Counter[int] = Counter()
+    default = _style_size(paragraph.style)
+    for run in paragraph.runs:
+        size = run.font.size or _style_size(run.style) or default
+        if size:
+            sizes[size] += sum(ch.isalpha() for ch in run.text)
+    return next((s for s, n in sizes.items() if n * 3 >= total * 2), None)
+
+
+def _shared_style_title(paragraphs: list[Paragraph]) -> bool:
+    """Check a narrow article-type / candidate / author-list layout."""
+    if len(paragraphs) != 3:
+        return False
+    label, candidate, authors = paragraphs
+    styles = [p.style.name.lower() if p.style else "" for p in paragraphs]
+    if not (
+        styles[0].endswith(("article_type", "article type"))
+        and styles[1] == styles[2]
+        and styles[1].endswith(("authornames", "author names"))
+        and label.text.strip().lower() in {"article", "research article", "review"}
+        and "," in authors.text
+    ):
+        return False
+    text = candidate.text.strip()
+    if (
+        len(text.split()) < 5
+        or re.search(r"@|orcid|https?://|\b\d{4}-\d{4}-|[,;*]", text, re.I)
+        or not any(word.islower() and len(word) > 1 for word in text.split())
+        or any(run.font.superscript for run in candidate.runs)
+    ):
+        return False
+    large = _dominant_size(candidate)
+    small = _dominant_size(authors)
+    if large is None:
+        return False
+    if small is not None:
+        return large >= small * 1.2
+
+    # Only use a document-wide default when the author letters have no
+    # local size. Do not mask conflicting sizes in a mixed-format line.
+    markers = 0
+    for run in authors.runs:
+        if run.font.superscript and run.text.strip().isdecimal():
+            markers += 1
+        if any(c.isalpha() for c in run.text) and (
+            run.font.size is not None or _style_size(run.style) is not None
+        ):
+            return False
+    if markers < 2:
+        return False
+    defaults = authors.part.document.styles.element.xpath(
+        "./w:docDefaults/w:rPrDefault/w:rPr/w:sz/@w:val"
+    )
+    if not defaults:
+        # Without a baseline require a large, explicitly formatted title.
+        return large >= Pt(16) and all(
+            run.font.size == large
+            for run in candidate.runs
+            if any(c.isalpha() for c in run.text)
+        )
+    if len(defaults) != 1 or not re.fullmatch(r"[0-9]{1,4}", defaults[0]):
+        return False
+    half_points = int(defaults[0])
+    return 2 <= half_points <= 3276 and large >= Pt(half_points / 2) * 1.2
+
+
+def is_custom_title_style(style: str) -> bool:
+    """Match explicit article styles or a numbered style in a template namespace."""
+    return (
+        re.fullmatch(
+            r"(?:(?:article|manuscript)[ _-]+|[a-z][a-z0-9]*[_-]\d+(?:\.\d+)+[_-])title",
+            style,
+            flags=re.IGNORECASE,
+        )
+        is not None
+    )
+
+
 def heading_level(paragraph: Paragraph) -> int | None:
     """Return Word's outline level (1–9), including inherited styles.
 
@@ -289,6 +384,7 @@ def extract_manuscript(
         section_stack.append((level, section))
         return section
 
+    opening: list[Paragraph] = []
     for item in doc.iter_inner_content():
         # --- TABLES ---
 
@@ -326,6 +422,8 @@ def extract_manuscript(
             continue
 
         paragraph_number += 1
+        if paragraph_number <= 3:
+            opening.append(item)
 
         text = item.text.strip()
 
@@ -344,7 +442,16 @@ def extract_manuscript(
         # --- SECTION HEADINGS ---
 
         section = recognize_section(text)
-        level = heading_level(item)
+        # A template title may inherit an outline level. Keep section aliases,
+        # inline metadata and caption checks ahead of title assignment.
+        custom_title = (
+            front_matter
+            and not title
+            and not section_stack
+            and current_section is None
+            and is_custom_title_style(style)
+        )
+        level = None if custom_title else heading_level(item)
 
         if section is not None or level is not None:
             # Once the body starts, a later metadata heading must not reopen it.
@@ -437,11 +544,11 @@ def extract_manuscript(
                 BlockType.TABLE_CAPTION,
                 BlockType.FIGURE_CAPTION,
             )
-            and (style == "title" or style == "normal")
+            and (style in {"title", "normal"} or custom_title)
         ):
             title = text
 
-            if style != "title":
+            if style == "normal":
                 warnings.append("Title inferred from the first eligible paragraph")
 
             add_block(
@@ -481,6 +588,23 @@ def extract_manuscript(
     normalized_sections = {
         name: "\n".join(content) for name, content in sections.items()
     }
+
+    if (
+        not title
+        and len(text_blocks) >= 3
+        and all(
+            block.paragraph == index
+            and block.section is None
+            and block.block_type == BlockType.PARAGRAPH
+            for index, block in enumerate(text_blocks[:3], 1)
+        )
+        and _shared_style_title(opening)
+    ):
+        title = text_blocks[1].text
+        text_blocks[1] = text_blocks[1].model_copy(
+            update={"block_type": BlockType.TITLE}
+        )
+        warnings.append("Title inferred from front matter and font size")
 
     if not title:
         warnings.append("Manuscript title not identified")
