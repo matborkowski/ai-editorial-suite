@@ -155,6 +155,24 @@ ADMINISTRATIVE_SECTIONS = frozenset(
 )
 
 
+_INLINE_DECLARATIONS = ADMINISTRATIVE_SECTIONS - {
+    "references",
+    "supplementary_materials",
+}
+
+
+def _inline_declaration(text: str) -> tuple[str, str] | None:
+    """Match only a known, unnumbered administrative label at paragraph start."""
+    label, separator, body = text.partition(":")
+    if not separator:
+        return None
+    section = SECTION_ALIASES.get(" ".join(label.lower().split()))
+    value = body.strip()
+    if section in _INLINE_DECLARATIONS and value and not value.startswith(":"):
+        return section, value
+    return None
+
+
 def _style_size(style) -> int | None:
     seen = set()
     while style is not None and style.style_id not in seen:
@@ -452,6 +470,21 @@ def extract_manuscript(
             and is_custom_title_style(style)
         )
         level = None if custom_title else heading_level(item)
+
+        # Keep the whole paragraph as evidence but only the value as content.
+        # Plain inline labels do not change the surrounding heading hierarchy.
+        declaration = _inline_declaration(text)
+        if declaration and current_section not in {
+            "references",
+            "supplementary_materials",
+        }:
+            name, value = declaration
+            if level is not None:
+                current_section = start_heading(level, name)
+                front_matter = False
+            append_section(name, value)
+            add_block(text, name, paragraph_number, BlockType.PARAGRAPH)
+            continue
 
         if section is not None or level is not None:
             # Once the body starts, a later metadata heading must not reopen it.
