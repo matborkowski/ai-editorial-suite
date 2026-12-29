@@ -22,6 +22,8 @@ from src.editorial_pipeline.screening_models import (
     TextBlock,
 )
 from src.ingestion.block_classifier import (
+    FIGURE_CAPTION_PATTERN,
+    TABLE_CAPTION_PATTERN,
     classify_paragraph,
 )
 
@@ -507,6 +509,19 @@ def extract_manuscript(
             and is_custom_title_style(style)
         )
         level = None if custom_title else heading_level(item)
+
+        # A caption can inherit a Word outline level. Require a numbered
+        # caption with a separator and content, not just a label or a range.
+        if level is not None and current_section not in {"abstract", "keywords"}:
+            match = FIGURE_CAPTION_PATTERN.match(text) or TABLE_CAPTION_PATTERN.match(
+                text
+            )
+            if match and not re.match(r"\s*[-–—]\s*\d", text[match.end("number") :]):
+                kind = classify_paragraph(text, style)
+                if current_section:
+                    append_section(current_section, text)
+                add_block(text, current_section, paragraph_number, kind)
+                continue
 
         # Keep the whole paragraph as evidence but only the value as content.
         # Plain inline labels do not change the surrounding heading hierarchy.
