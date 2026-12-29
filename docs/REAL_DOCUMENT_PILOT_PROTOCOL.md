@@ -137,3 +137,22 @@ are claimed here.
 
 See [privacy policy](PRIVACY_POLICY.md), [MVP specification](MVP_SPECIFICATION.md)
 and [scientific benchmark protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md).
+
+## 8. Optional local diagnostic aggregates (RMP-05)
+
+For an explicitly authorized public or synthetic DOCX, the local deterministic
+CLI may add aggregate counts by fixed rule family, category and severity:
+
+```powershell
+python main_editorial.py --path "$path" --classification public --authorized --diagnostics
+```
+
+The ordinary summary remains unchanged. The diagnostic output uses static
+labels, never full finding identifiers or document-derived suffixes, free-form
+finding text, source locations, evidence, file paths or manuscript content.
+Unknown rule families are counted as `UNCLASSIFIED`. The output is not a
+finding-level report and cannot establish individual matches, false alarms,
+recall or extraction completeness. The CLI has no new report persistence,
+network activity, input classification or provider authorization. Retain all
+real-document results privately outside Git. The same authorization and
+processing restrictions apply.

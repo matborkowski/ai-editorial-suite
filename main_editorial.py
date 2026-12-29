@@ -1,6 +1,8 @@
 """Supported CLI: deterministic screening only, no external transfer."""
 
 import argparse
+import json
+from collections import Counter
 
 from src.editorial_pipeline.journal_config import (
     DEFAULT_CONFIG_PATH,
@@ -11,8 +13,60 @@ from src.editorial_pipeline.privacy_models import (
     ProcessingMode,
     ProcessingRequest,
 )
+from src.editorial_pipeline.screening_models import (
+    AssessmentCategory,
+    ScreeningReport,
+    Severity,
+)
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
+
+# Fixed labels only: identifiers may have document- or configuration-derived suffixes.
+_RULE_LABELS = {
+    "CONS-001": "Duplicate table caption",
+    "CONS-002": "Duplicate figure caption",
+    "CONS-003": "Gap in table numbering",
+    "CONS-004": "Gap in figure numbering",
+    "CONS-005": "Table reference without identified caption",
+    "CONS-006": "Figure reference without identified caption",
+    "CONS-007": "Table caption without identified reference",
+    "CONS-008": "Figure caption without identified reference",
+    "COMP-001": "Title not identified",
+    "COMP-002": "Abstract not identified",
+    "COMP-003": "Abstract below minimum length",
+    "COMP-004": "Abstract exceeds maximum length",
+    "COMP-005": "Keywords not identified",
+    "COMP-006": "Required section not identified",
+    "COMP-007": "Required section has no extracted content",
+    "COMP-008": "Document extraction limitation",
+    "FORM-001": "Title exceeds maximum length",
+    "FORM-002": "Keyword count below minimum",
+    "FORM-003": "Keyword count exceeds maximum",
+    "FORM-004": "Duplicate keywords identified",
+}
+
+
+def _diagnostic_counts(report: ScreeningReport) -> list[dict[str, str | int]]:
+    """Aggregate fixed rule families; never serialize a finding or its text."""
+    counts: Counter[tuple[str, str, str]] = Counter()
+    for assessment in report.assessments:
+        for finding in assessment.findings:
+            family = "-".join(finding.finding_id.split("-", 2)[:2])
+            if family not in _RULE_LABELS:
+                family = "UNCLASSIFIED"
+            category = AssessmentCategory(finding.category).value
+            severity = Severity(finding.severity).value
+            counts[family, category, severity] += 1
+    return [
+        {
+            "rule_family": family,
+            "category": category,
+            "severity": severity,
+            "label": _RULE_LABELS.get(family, "Unclassified rule family"),
+            "count": count,
+        }
+        for (family, category, severity), count in sorted(counts.items())
+    ]
 
 
 def main(argv=None):
@@ -31,7 +85,18 @@ def main(argv=None):
         action="store_true",
         help="Confirm authorization for public demo documents",
     )
+    parser.add_argument(
+        "--diagnostics",
+        action="store_true",
+        help="Add local aggregate counts by fixed deterministic rule family",
+    )
     args = parser.parse_args(argv)
+    if args.diagnostics and not (
+        args.authorized and args.classification in {"public", "synthetic"}
+    ):
+        parser.error(
+            "--diagnostics requires explicitly authorized public or synthetic input"
+        )
     try:
         config = load_journal_config(args.config)
         request = ProcessingRequest(
@@ -46,8 +111,18 @@ def main(argv=None):
     if result.status != PipelineStatus.COMPLETED or result.report is None:
         print("Screening " + result.status.value + ".")
         return 2 if result.status == PipelineStatus.DENIED else 1
-    # Do not print or persist manuscript content by default.
-    print(result.to_summary().model_dump_json(indent=2))
+    # Ordinary output is unchanged. Diagnostics only add aggregate fixed labels.
+    if args.diagnostics:
+        try:
+            summary = result.to_summary().model_dump(mode="json")
+            summary["diagnostic_counts"] = _diagnostic_counts(result.report)
+            output = json.dumps(summary, indent=2)
+        except Exception:
+            print("Diagnostics failed.")
+            return 1
+        print(output)
+    else:
+        print(result.to_summary().model_dump_json(indent=2))
     return 0
 
 
