@@ -150,6 +150,8 @@ An unnumbered administrative label followed by a colon and a value in the same p
 
 In body paragraphs, a Word Symbol glyph (w:sym, font Symbol, code F02D) separating numeric endpoints directly after a table or figure reference label is represented as a hyphen in extracted text and evidence. This does not rewrite the DOCX or split ordinary numbers. Other symbol fonts and codes retain the default extraction behavior.
 
+Figure captions may use a period after the full label (`Figure. 12. Example`). A single panel letter attached to a figure number (`Fig. 14A and B`) counts as a reference to the parent figure. Screening does not verify individual panels. Matching preserves the original label and reference text.
+
 Outside the abstract and keywords, a numbered figure or table caption with a separator and content can override a Word outline level without changing the current section. Bare labels and apparent numeric ranges do not trigger this override.
 
 Section recognition uses known English headings and Word outline levels, including inherited heading styles. Unknown main sections and their descendants remain unassigned (with an extraction warning) until a recognized heading at the appropriate level is encountered. Recognized scientific subsections remain in their parent; recognized administrative subsections are excluded from methodology context. Abstract and keyword metadata cannot reopen front matter after a body or unknown structural heading. Unknown headings without structural metadata can still be missed. Classification remains heuristic, not a confidentiality guarantee.

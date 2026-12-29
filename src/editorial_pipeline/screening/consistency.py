@@ -30,13 +30,23 @@ NUMBER_SEQUENCE = (
 )
 
 
+# Match panel letters only for figures. Keep panel identifiers out of
+# range expansion and retain the original block for evidence.
+_FIGURE_ITEM = r"[1-9]\d*(?:(?a:[a-z])|\s*[-–—]\s*[1-9]\d*)?"
+_FIGURE_SEQUENCE = (
+    rf"{_FIGURE_ITEM}"
+    rf"(?:\s*(?:,?\s+and\s+|,?\s*&\s*|,\s*){_FIGURE_ITEM})*"
+    r"(?![\w]|\.\d)"
+)
+
+
 REFERENCE_PATTERNS = {
     "table": re.compile(
         rf"\bTables?\s+({NUMBER_SEQUENCE})",
         re.IGNORECASE,
     ),
     "figure": re.compile(
-        rf"\b(?:Figures?\s+|Figs?(?:\.\s*|\s+))({NUMBER_SEQUENCE})",
+        rf"\b(?:Figures?\s+|Figs?(?:\.\s*|\s+))({_FIGURE_SEQUENCE})",
         re.IGNORECASE,
     ),
 }
@@ -194,7 +204,10 @@ def check_consistency(
 
         for kind, pattern in REFERENCE_PATTERNS.items():
             for match in pattern.finditer(block.text):
-                numbers = extract_reference_numbers(match.group(1))
+                sequence = match.group(1)
+                if kind == "figure":
+                    sequence = re.sub(r"(?<=\d)[a-zA-Z]\b", "", sequence)
+                numbers = extract_reference_numbers(sequence)
 
                 if not numbers:
                     limitations.append(

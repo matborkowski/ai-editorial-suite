@@ -5,7 +5,7 @@ from src.editorial_pipeline.screening_models import BlockType
 # Match whole labels or fully letter-spaced labels without changing evidence.
 _TABLE = r"(?:Table|T[^\S\r\n]+a[^\S\r\n]+b[^\S\r\n]+l[^\S\r\n]+e)\s+"
 _FIGURE = (
-    r"(?:Figure\s+|F[^\S\r\n]+i[^\S\r\n]+g[^\S\r\n]+u[^\S\r\n]+r[^\S\r\n]+e\s+"
+    r"(?:Figure\.?\s+|F[^\S\r\n]+i[^\S\r\n]+g[^\S\r\n]+u[^\S\r\n]+r[^\S\r\n]+e\s+"
     r"|Fig(?:\.\s*|\s+))"
 )
 _NUMBER = r"(?P<number>[1-9]\d*)"
