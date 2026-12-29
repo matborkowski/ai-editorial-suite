@@ -72,13 +72,14 @@ guard must be regular files if present. Avoid symlinks, Windows device
 names, UNC paths and alternate data streams. Use a distinct checkpoint for
 each plan and a new output name for every preview.
 
-For offline preview only, an owner who has completed every step of
+For offline preview, an owner who has completed every step of
 [re-enrollment B](API_BUDGET_CONTROL.md#owner-re-enrollment-b-before-the-first-benchmark-attempt)
 may use the separately retained new owner record in place of the missing
 original provisioning record. Verify its independently retained digest,
 decision and restrictions first. Use its recorded values as the expected
 inputs below. Stop if either comparison fails. Do not use a preview based
 on this exception as authority to launch or resume a paid batch.
+For separate prospective approval see the [development gates](#development-gates-after-re-enrollment-b).
 
 Supply `$ledgerId` and `$ledgerPathSha256` from the independent trusted
 record made when the shared ledger was provisioned or verified. Enter the
@@ -152,6 +153,59 @@ progress counts null). A structurally invalid object such as `{}` lacks the
 required identity and raises a key error outside that handler (exit 1,
 sanitized diagnostic and no report). Neither outcome establishes zero
 completed calls. Preserve the checkpoint and follow the incident procedure.
+
+## Development gates after re-enrollment B
+
+These manual gates supplement steps 1–6. The CLI checks plan consistency
+but cannot authenticate the owner, verify an audit or approve spending.
+Record decisions privately. Stop on any unmet gate.
+
+1. Use the dedicated benchmark interpreter in `.aes-benchmark-venv` for
+   tests, freeze, preview and execution. Install MVP dependencies only.
+   Verify interpreter and package versions, run `pip check` and confirm
+   Pillow and Streamlit are absent. Run the SDK contract, operator preview
+   and benchmark runner tests offline. Require passing applicable tests
+   and explain platform skips. Use a separate audit environment to run
+   `pip-audit --strict --path` against the benchmark site-packages.
+   Compare the full package/version inventory with the audited set.
+   Require success, no skipped packages and no known vulnerabilities.
+   Retain dated results. Repeat after any environment change.
+2. Review CI on the exact clean revision. Only a documented failure
+   confined to the optional UI dependency audit for Pillow may be
+   isolated for this CLI experiment. Require all other jobs to pass.
+   Keep the UI audit enabled and report its failure. Block merge and
+   release until the full required CI suite passes.
+3. Apply the [ledger checks](API_BUDGET_CONTROL.md#prospective-use-after-re-enrollment-b).
+   Freeze the current revision and retain its independent manifest digest.
+   Archive the unused two-call preview and its pin. Never extend that
+   allocation or reuse its checkpoint. The two-call examples elsewhere
+   in this runbook are historical illustrations and must not be used
+   for this plan.
+4. Create a fresh offline preview with a distinct private checkpoint and
+   output, 20 synthetic development cases, three repeats, `--total-calls 60`
+   and `--max-pln 30.016800`. Preserve the exact decimal string. Verify
+   the reviewed model, settings, account access, pricing, available funds,
+   shared ledger, plan identity and independently retained plan pin.
+   Initially require 60 planned and pending, zero completed, budget ready,
+   no reconciliation and zero API calls. Stop and reassess on price drift.
+5. Obtain fresh explicit owner approval for the specific plan pin, model,
+   split, cumulative ceiling, starting count and batch exposure. The first
+   approval covers only `--expected-completed 0 --max-calls 2`. At the
+   reviewed rates this reserves up to PLN 1.000560 across two calls.
+   The plan ceiling is checked against estimates. It is not a provider
+   billing cap. The launcher accepts other batch sizes, so manually verify
+   the arguments before dispatch. Never start a loop or retry automatically.
+6. Stop after at most two attempts. Case-major ordering means repetitions
+   one and two of the first case, not two independent cases. Expect
+   `paused / batch_limit`, two completed and zero unresolved. On any
+   discrepancy follow the [incident procedure](#incident-procedure).
+   Review both outputs, source references, usage, cache accounting,
+   actual charges, checkpoint guard and ledger before continuing.
+   Keep the same pin and checkpoint. The remaining 58 calls need new
+   explicit batch approval and verified progress. Never replay the pilot.
+7. Keep test locked until development is complete and reviewed. Freeze
+   final settings and scoring rules, then require a separate test plan,
+   checkpoint, eligibility review and explicit cost approval.
 
 ## Approved local batch launcher
 

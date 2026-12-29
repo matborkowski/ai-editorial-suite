@@ -105,7 +105,7 @@ from lost state.
 
 This exception covers loss of the original independent ledger identity
 record after migration, before any benchmark attempt. It permits a new
-prospective baseline for offline preview only. Historical ledger identity
+prospective baseline for offline preview. Historical ledger identity
 remains unverified. A coordinated replacement of local evidence could pass
 these checks. File hashes establish consistency with retained records only.
 
@@ -139,6 +139,29 @@ Follow the [offline preview procedure](SCIENTIFIC_BENCHMARK_RUNBOOK.md#offline-o
 These checks are manual prerequisites. The CLI cannot establish provenance
 or enforce the owner's decision. This exception grants no live execution,
 prior-plan resumption, budget reset or change to the normal live controls.
+
+### Prospective use after re-enrollment B
+
+The owner approved this procedure on 2026-12-29. No spending was approved.
+Only a new synthetic development plan created after re-enrollment is
+eligible for separate batch approval under the
+[development gates](SCIENTIFIC_BENCHMARK_RUNBOOK.md#development-gates-after-re-enrollment-b).
+Keep the original record and all false flags unchanged. They describe the
+recovery decision. Never promote the record itself to an API authorization.
+
+Before the first paid batch, repeat the evidence checks above against
+the preserved snapshot, current ledger and independent billing evidence.
+Require zero benchmark attempts and no unresolved reservations. Record
+owner acceptance of the residual provenance risk and the separate batch
+decision outside Git. Stop if evidence is missing or inconsistent.
+
+After dispatch, preserve the original snapshot as historical evidence.
+The working ledger is expected to change. Recheck the independent record
+digest, UUID and path for every batch. Reconcile all changes against the
+same post-enrollment plan, checkpoint, guard, reservations and provider
+charges. Never restore the old snapshot to satisfy an equality check.
+No earlier allocation may be resumed. Test requires a separate review
+after development and is outside this exception.
 
 ## Known limitations
 
