@@ -198,6 +198,8 @@ def extract_table_text(table: Table) -> str:
 
 def extract_keywords(text: str) -> list[str]:
 
+    # Normalize only the parsed list. Keep the original text for evidence.
+    text = text.rstrip().removesuffix(".")
     return [keyword.strip() for keyword in re.split(r"[;,]", text) if keyword.strip()]
 
 
@@ -254,6 +256,13 @@ def extract_manuscript(
     ) -> None:
 
         sections.setdefault(section, []).append(text)
+
+    def finish_keywords() -> None:
+        # A plain paragraph after the list may start another language or the body.
+        nonlocal current_section, front_matter
+        current_section = None
+        section_stack.clear()
+        front_matter = False
 
     def start_heading(level: int, recognized: str | None) -> str | None:
         """Resolve a heading without promoting unknown branches into LLM context."""
@@ -400,25 +409,11 @@ def extract_manuscript(
         )
 
         if inline_keywords and front_matter:
-            current_section = "keywords"
-            section_stack[:] = [(1, current_section)]
-
             keyword_text = inline_keywords.group(1)
-
             keywords.extend(extract_keywords(keyword_text))
-
-            append_section(
-                "keywords",
-                keyword_text,
-            )
-
-            add_block(
-                text,
-                current_section,
-                paragraph_number,
-                BlockType.PARAGRAPH,
-            )
-
+            append_section("keywords", keyword_text)
+            add_block(text, "keywords", paragraph_number, BlockType.PARAGRAPH)
+            finish_keywords()
             continue
 
         # --- PARAGRAPH CLASSIFICATION ---
@@ -431,7 +426,8 @@ def extract_manuscript(
         # --- TITLE IDENTIFICATION ---
 
         if (
-            not title
+            front_matter
+            and not title
             and not section_stack
             and current_section is None
             and block_type
@@ -472,6 +468,11 @@ def extract_manuscript(
             paragraph_number,
             block_type,
         )
+
+        # Under a standalone heading the list may span paragraphs.
+        # An explicit final period ends it before unstyled text can leak in.
+        if current_section == "keywords" and text.endswith("."):
+            finish_keywords()
 
     # --- FINAL MANUSCRIPT DATA ---
 
