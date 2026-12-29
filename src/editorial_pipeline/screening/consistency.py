@@ -14,16 +14,11 @@ from src.editorial_pipeline.screening_models import (
     Severity,
     TextBlock,
 )
+from src.ingestion.block_classifier import FIGURE_LABEL_PATTERN, TABLE_LABEL_PATTERN
 
 CAPTION_PATTERNS = {
-    "table": re.compile(
-        r"^\s*Table\s+([1-9]\d*)\b",
-        re.IGNORECASE,
-    ),
-    "figure": re.compile(
-        r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))([1-9]\d*)\b",
-        re.IGNORECASE,
-    ),
+    "table": TABLE_LABEL_PATTERN,
+    "figure": FIGURE_LABEL_PATTERN,
 }
 
 

@@ -2,27 +2,19 @@ import re
 
 from src.editorial_pipeline.screening_models import BlockType
 
-TABLE_CAPTION_PATTERN = re.compile(
-    r"^\s*Table\s+(?P<number>[1-9]\d*)"
-    r"(?:\s*\.\s+|\s*[:\-–—]\s*)\S",
-    flags=re.IGNORECASE,
+# Match whole labels or fully letter-spaced labels without changing evidence.
+_TABLE = r"(?:Table|T[^\S\r\n]+a[^\S\r\n]+b[^\S\r\n]+l[^\S\r\n]+e)\s+"
+_FIGURE = (
+    r"(?:Figure\s+|F[^\S\r\n]+i[^\S\r\n]+g[^\S\r\n]+u[^\S\r\n]+r[^\S\r\n]+e\s+"
+    r"|Fig(?:\.\s*|\s+))"
 )
+_NUMBER = r"(?P<number>[1-9]\d*)"
+_SEPARATOR = r"(?:\s*\.\s+|\s*[:\-–—]\s*)\S"
 
-FIGURE_CAPTION_PATTERN = re.compile(
-    r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))(?P<number>[1-9]\d*)"
-    r"(?:\s*\.\s+|\s*[:\-–—]\s*)\S",
-    flags=re.IGNORECASE,
-)
-
-TABLE_LABEL_PATTERN = re.compile(
-    r"^\s*Table\s+[1-9]\d*\b",
-    flags=re.IGNORECASE,
-)
-
-FIGURE_LABEL_PATTERN = re.compile(
-    r"^\s*(?:Figure\s+|Fig(?:\.\s*|\s+))[1-9]\d*\b",
-    flags=re.IGNORECASE,
-)
+TABLE_CAPTION_PATTERN = re.compile(rf"^\s*{_TABLE}{_NUMBER}{_SEPARATOR}", re.I)
+FIGURE_CAPTION_PATTERN = re.compile(rf"^\s*{_FIGURE}{_NUMBER}{_SEPARATOR}", re.I)
+TABLE_LABEL_PATTERN = re.compile(rf"^\s*{_TABLE}{_NUMBER}\b", re.I)
+FIGURE_LABEL_PATTERN = re.compile(rf"^\s*{_FIGURE}{_NUMBER}\b", re.I)
 
 
 def classify_paragraph(
