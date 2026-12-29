@@ -122,6 +122,8 @@ SECTION_ALIASES = {
 def normalize_heading(text: str) -> str:
 
     text = text.strip().lower()
+    # Ignore the editorial prefix only for matching. Preserve the source block.
+    text = re.sub(r"^\{p1\}\s+", "", text)
 
     text = re.sub(
         r"^\d+(?:\.\d+)*[.)]?\s+",
