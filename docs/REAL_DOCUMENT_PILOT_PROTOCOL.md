@@ -1,15 +1,18 @@
-# Real-document pilot protocol v0.1
+# Real-document pilot protocol v0.2
 
-**Date:** 2026-12-25  
-**Status:** Document selection approved by the owner; execution pending.  
+**Original protocol date** 2026-12-25
+
+**Amended** 2026-12-29
+**Status** Exploratory pilot in progress. RM001b eligibility unresolved.
+
 **Scope:** Authorized public DOCX inputs, deterministic CLI only.
 
 ## 1. Purpose
 
 Evaluate whether the AES MVP can ingest and deterministically screen full-length
 scientific documents representative of research and review articles. Explore
-differences between a public preprint and the version of record of the same
-research. This is a feasibility pilot, separate from the frozen synthetic
+differences between a public preprint and an eligible later version of the
+same research when both inputs qualify. This is a feasibility pilot, separate from the frozen synthetic
 scientific benchmark. It establishes neither scientific validation nor deployment
 readiness.
 
@@ -18,13 +21,30 @@ readiness.
 | ID | Type and version | Bibliographic title | Identifier |
 | --- | --- | --- | --- |
 | RM001a | Research article, preprint | Antioxidant Properties of Rapeseed Pomace and Selected Edible Oils Measured by Direct Electrochemical Methods | [10.2139/ssrn.5369111](https://doi.org/10.2139/ssrn.5369111) |
-| RM001b | Research article, version of record, Molecules (2025) | Tocopherols and Antioxidant Potential of Rapeseed Pomace: A Multi-Method Evaluation for Food and Feed Applications | [10.3390/molecules30224405](https://doi.org/10.3390/molecules30224405) |
+| RM001b | Author manuscript candidate, exact version unverified. DOI identifies the related Molecules article only | Tocopherols and Antioxidant Potential of Rapeseed Pomace: A Multi-Method Evaluation for Food and Feed Applications | [10.3390/molecules30224405](https://doi.org/10.3390/molecules30224405) |
 | RM002 | Review article, version of record, Polimery (2025) | Antioxidants in biodegradable food packaging polymer materials – a review | [10.14314/polimery.2025.7.1](https://doi.org/10.14314/polimery.2025.7.1) |
 
 The owner confirmed RM001a and RM001b are versions of the same research and
 agreed to include all three documents on 2026-12-25. They represent two distinct
 works, one of which has paired versions. Bibliographic metadata do not establish
 access to a matching DOCX file or processing permission.
+
+### Version correction for RM001b
+
+The local author manuscript uses an Antioxidants review template. Its author
+list differs from the [publisher record](https://www.mdpi.com/1420-3049/30/22/4405)
+and [PubMed record](https://pubmed.ncbi.nlm.nih.gov/41302463/). The comparison
+does not establish which scientific content changed or why. Do not describe
+the file as the version of record or assume that only formatting changed.
+
+Record RM001b as blocked for further screening and paired analysis pending
+evidence of public release of that version, authorization and the checks in
+section 3. Keep prior runs in the private deviation log as development
+observations only. Identify the revisions informed by those observations.
+Do not count those runs as eligible pilot outcomes or independent validation.
+If a different eligible document replaces it, assign a separate input revision,
+preserve the original record and repeat the applicable checks and runs.
+Report the pair as not assessed if no eligible later version is available.
 
 ## 3. Inputs and authorization
 
@@ -76,7 +96,7 @@ access to a matching DOCX file or processing permission.
    from its summary alone. Report those as not assessed unless a separately
    reviewed, authorized local inspection procedure becomes available; never
    serialize raw pipeline results to bypass the boundary.
-4. For RM001 compare the two authorized versions manually before viewing AES
+4. For an eligible RM001 pair compare the two authorized versions manually before viewing AES
    results. Record each relevant difference with section/locations, direction
    and category (editorial or formatting change; reporting clarification;
    methodological or statistical correction supported by evidence; other or
@@ -114,8 +134,8 @@ documents. If deterministic results differ between identical runs, investigate
 before interpreting them. Actual finding-level usefulness and methodology
 assessment are separate, currently unassessed outcomes.
 
-Report all three input versions and the two underlying works, including
-the paired relationship. No pooled accuracy estimate, independent validation
+Report the disposition of all three registered inputs and the two underlying
+works, including any blocked comparison and prior exposure to the outputs. No pooled accuracy estimate, independent validation
 claim, confidence interval or deployment decision follows from this pilot.
 Do not use the corpus to tune or replace the frozen development/test cases
 or to reinterpret their metrics. Maintain separate versions and records.
@@ -132,8 +152,8 @@ does not authorize any API call or new data-processing capability.
 
 Before execution: verify the authorized matching DOCX inputs, record the
 input manifest privately, verify the intended clean checkout and confirm
-the applicable review and technical prerequisites. No pilot runs or results
-are claimed here.
+the applicable review and technical prerequisites. The original protocol preceded execution. This amendment records a
+version discrepancy without publishing private run data.
 
 See [privacy policy](PRIVACY_POLICY.md), [MVP specification](MVP_SPECIFICATION.md)
 and [scientific benchmark protocol](SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md).
@@ -156,3 +176,15 @@ recall or extraction completeness. The CLI has no new report persistence,
 network activity, input classification or provider authorization. Retain all
 real-document results privately outside Git. The same authorization and
 processing restrictions apply.
+
+
+## 9. Extraction warning review (RMP-19)
+
+For eligible inputs, keep the original COMP-008 total and record warning
+families separately in the private review log. Distinguish inferred metadata,
+paragraphs containing drawing objects, unresolved heading structure and other
+extraction limits. A warning counts an extraction event, not an editorial
+defect or a distinct figure. If only the aggregate is known, leave the current
+breakdown unresolved. Do not transfer a prior breakdown across code revisions.
+Keep ambiguous branches outside methodology context. Use synthetic fixtures
+to check heading behavior without processing blocked inputs.
