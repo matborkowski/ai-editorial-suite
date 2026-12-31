@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 
 from scientific_benchmark.evaluation import CLASSES, EVALUATOR_VERSION, require
+from scientific_benchmark.private_paths import new_output, private_file
 
 ROOT = Path(__file__).resolve().parents[1]
 SPLITS = ("development", "test")
@@ -91,6 +92,7 @@ def snapshot(root):
 
 
 def create(root, path, version):
+    path = new_output(path, root=root)
     require(version.strip(), "Missing dataset version")
     commit = revision(root)
     manifest = {
@@ -133,12 +135,10 @@ def main():
     for command in (freeze, check):
         command.add_argument("manifest", type=Path)
     args = parser.parse_args()
-    path = args.manifest.resolve()
-    require(not path.is_relative_to(ROOT), "Store manifests outside the repository")
     if args.action == "create":
-        print(create(ROOT, path, args.version))
+        print(create(ROOT, args.manifest, args.version))
     else:
-        verify(ROOT, path, args.sha256)
+        verify(ROOT, private_file(args.manifest, root=ROOT), args.sha256)
         print("Dataset integrity verified")
 
 

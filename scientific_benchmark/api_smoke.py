@@ -10,6 +10,7 @@ import httpx
 from openai import OpenAI
 
 from scientific_benchmark.benchmark_runner import save, to_context
+from scientific_benchmark.private_paths import new_output, private_file
 from src.editorial_pipeline.privacy_models import (
     DataClassification,
     ProcessingMode,
@@ -99,18 +100,14 @@ def execute_once():
     if any(value is None or value < minimum for value, minimum in minimum_prices):
         raise ValueError("Pricing configuration below reviewed minimum")
 
-    root = (Path.home() / ".aes-private").resolve()
-    if root == REPO or REPO in root.parents:
-        raise ValueError("Private state must be outside the repository")
-    root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    ledger = root / "budget.sqlite3"
-    marker = root / "smoke-attempt.json"
-    result_path = root / "smoke-result.json"
-    for path in (ledger, marker, result_path):
-        if path.is_symlink():
-            raise ValueError("Unexpected symbolic link")
+    root = Path.home() / ".aes-private"
+    result_path = private_file(root / "smoke-result.json", optional=True, root=REPO)
     if result_path.exists():
         raise ValueError("Smoke result already exists")
+    new_output(root / "smoke-result.json.tmp", root=REPO)
+    marker = new_output(root / "smoke-attempt.json", root=REPO)
+    ledger = private_file(root / "budget.sqlite3", optional=True, root=REPO)
+    result_path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
 
     budget = BudgetController(ledger, config)
     if budget.estimate_pln(INPUT_BOUND, OUTPUT_BOUND) > budget.remaining_pln:

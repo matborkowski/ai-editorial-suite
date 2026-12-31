@@ -389,6 +389,10 @@ def main():
         help="Include M13-M14 case bootstrap intervals",
     )
     a = p.parse_args()
+    if a.output is not None:
+        from scientific_benchmark.private_paths import new_output
+
+        a.output = new_output(a.output)
     score = evaluate_with_bootstrap if a.bootstrap else evaluate
     truth_bytes = a.truth.read_bytes()
     records = json.loads(a.records.read_bytes())

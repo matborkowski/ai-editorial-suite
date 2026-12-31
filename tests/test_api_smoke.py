@@ -175,3 +175,26 @@ def test_underpriced_configuration_denies_dispatch(local, monkeypatch, name, val
 
     local.factory.assert_not_called()
     assert not local.root.exists()
+
+
+def test_private_directory_inside_other_git_tree_rejected(local, monkeypatch):
+    (local.root.parent / ".git").mkdir()
+    monkeypatch.setattr(
+        api_smoke, "BudgetController", lambda *a: pytest.fail("Opened ledger")
+    )
+    with pytest.raises(ValueError, match="outside Git"):
+        api_smoke.execute_once()
+    assert not local.root.exists()
+    local.factory.assert_not_called()
+
+
+def test_pending_smoke_result_preserved_before_dispatch(local):
+    local.root.mkdir()
+    pending = local.root / "smoke-result.json.tmp"
+    pending.write_bytes(b"previous")
+    with pytest.raises(FileExistsError):
+        api_smoke.execute_once()
+    assert pending.read_bytes() == b"previous"
+    assert not (local.root / "budget.sqlite3").exists()
+    assert not (local.root / "smoke-attempt.json").exists()
+    local.factory.assert_not_called()

@@ -878,3 +878,18 @@ def test_recover_decision_cli(incident, monkeypatch, capsys):
             "SELECT decision_sha256,actual_pln FROM budget_reconciliations"
         ).fetchall() == [(digest, "0.003212")]
     db.close()
+
+
+def test_reconciliation_backup_rejects_git_archive(incident):
+    from scientific_benchmark import reconcile
+
+    args, pin, digest = incident
+    repo = args.archive.parent / "other"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    args.archive = repo / "archive"
+    before = args.ledger.read_bytes()
+    with pytest.raises(ValueError, match="outside Git"):
+        reconcile.run(args, pin, digest)
+    assert not args.archive.exists()
+    assert args.ledger.read_bytes() == before

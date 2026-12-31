@@ -8,6 +8,7 @@ from hashlib import sha256
 from pathlib import Path
 
 from scientific_benchmark.evaluation import CLASSES, require
+from scientific_benchmark.private_paths import new_output
 
 
 def _index(rows, selected, exact):
@@ -103,6 +104,7 @@ def main():
     parser.add_argument("output", type=Path)
     parser.add_argument("--plan", type=Path, required=True)
     args = parser.parse_args()
+    output = new_output(args.output)
     data = json.loads(args.input.read_text(encoding="utf-8-sig"))
     split = data.get("split") if isinstance(data, dict) else None
     require(split in ("development", "test"), "Invalid split")
@@ -111,7 +113,7 @@ def main():
     raw = args.plan.read_bytes()
     report = compare(data, allowed, read_plan(raw))
     report["plan_sha256"] = sha256(raw).hexdigest()
-    with args.output.open("x", encoding="utf-8") as out:
+    with output.open("x", encoding="utf-8") as out:
         json.dump(report, out, indent=2, allow_nan=False)
         out.write("\n")
 

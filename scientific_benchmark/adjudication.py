@@ -16,6 +16,7 @@ from scientific_benchmark.benchmark_runner import (
     verify_guard,
 )
 from scientific_benchmark.evaluation import OUTCOMES
+from scientific_benchmark.private_paths import new_output
 from src.editorial_pipeline.screening.budget_controller import BudgetConfig, TokenPrice
 from src.editorial_pipeline.screening.llm_models import (
     LLMAssessmentResponse,
@@ -399,6 +400,7 @@ def main():
         return
     if not args.output:
         parser.error("Review output required")
+    output = new_output(args.output)
     state = read_checkpoint(args.checkpoint)
     rows = (
         prepare(state)
@@ -406,7 +408,7 @@ def main():
         else finalize(state, json.loads(args.reviewed.read_text(encoding="utf-8")))
     )
     # Exclusive creation protects the checkpoint and existing human decisions.
-    with args.output.open("x", encoding="utf-8") as stream:
+    with output.open("x", encoding="utf-8") as stream:
         json.dump(rows, stream, indent=2, ensure_ascii=False, allow_nan=False)
         stream.write("\n")
 

@@ -8,6 +8,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from scientific_benchmark import freeze
+from scientific_benchmark.private_paths import private_file
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.screening.budget_controller import BudgetError
 from src.editorial_pipeline.screening.context_builder import AssessmentContext
@@ -62,8 +63,9 @@ def to_context(case):
 
 
 def save(path, state):
+    path = private_file(path, optional=True, root=freeze.ROOT)
     tmp = path.with_suffix(path.suffix + ".tmp")
-    with tmp.open("w", encoding="utf-8") as stream:
+    with tmp.open("x", encoding="utf-8") as stream:
         json.dump(state, stream, ensure_ascii=False, indent=2, allow_nan=False)
         stream.flush()
         os.fsync(stream.fileno())
@@ -278,16 +280,17 @@ def run(
     )
     if approved_pin != plan_pin(identity):
         raise ValueError("Unapproved experiment identity")
-    checkpoint = Path(checkpoint)
+    checkpoint = private_file(Path(checkpoint), optional=True, root=freeze.ROOT)
     checkpoint.parent.mkdir(parents=True, exist_ok=True)
     lock = checkpoint.with_suffix(checkpoint.suffix + ".lock")
     fd = os.open(lock, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
     os.close(fd)
     try:
-        if expected_completed_calls is not None:
-            for path in (checkpoint, _guard_path(checkpoint)):
-                if os.path.lexists(path.with_suffix(path.suffix + ".tmp")):
-                    raise ValueError("Unresolved checkpoint temporary file")
+        guard = private_file(_guard_path(checkpoint), optional=True, root=freeze.ROOT)
+        for path in (checkpoint, guard):
+            if os.path.lexists(path.with_suffix(path.suffix + ".tmp")):
+                suffix = " for guard" if path == guard else ""
+                raise ValueError("Unresolved checkpoint temporary file" + suffix)
         state, done, models = _resume_state(
             checkpoint, service, cases, identity, approved_pin
         )

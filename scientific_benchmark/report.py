@@ -13,6 +13,7 @@ from scientific_benchmark.evaluation import (
     ratio,
     require,
 )
+from scientific_benchmark.private_paths import new_output
 
 PRIMARY = "target_detection_end_to_end.recall"
 RUNS = ("completed", "invalid_output", "provider_error", "not_run")
@@ -284,13 +285,10 @@ def main():
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     args = parser.parse_args()
-    require(
-        not args.output.resolve().is_relative_to(Path(__file__).resolve().parents[1]),
-        "Keep reports outside the repository",
-    )
+    output = new_output(args.output)
     raw = args.source.read_bytes()
     text = render(json.loads(raw))
-    with args.output.open("x", encoding="utf-8") as file:
+    with output.open("x", encoding="utf-8") as file:
         file.write(text + f"\nEvaluator JSON SHA-256: `{sha256(raw).hexdigest()}`\n")
 
 

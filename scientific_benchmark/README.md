@@ -12,6 +12,22 @@ the request. The reference concerns the target methodological issue.
 `no_issue` is a reference label. Missing-information pointers identify the
 assessed area and cannot establish that a procedure was omitted.
 
+## Private output files
+
+Use an existing private directory outside the AES checkout and all other
+Git working trees, for example `$HOME/.aes-private`. The benchmark checks
+both the requested and resolved locations, including parent directories
+with a `.git` file or directory. A Git ignore rule does not grant permission.
+Do not use a symbolic link as the destination file.
+
+Use a new filename for each agreement, adjudication, evaluator, report
+or manifest output. These commands create files exclusively. Checkpoints
+and their guards still use atomic replacement during an approved run.
+If a temporary file remains, stop and follow the
+[recovery procedure](../docs/SCIENTIFIC_BENCHMARK_RUNBOOK.md).
+These checks assume a trusted local directory. They cannot control shell
+redirection, so use the evaluator's `--output` option to save a report.
+
 ## Readiness and remaining prerequisites
 
 | Stage | Status on 2026-12-13 |

@@ -1236,11 +1236,28 @@ def test_invalid_expected_completed_calls(env, count):
 
 
 @pytest.mark.parametrize("suffix", [".tmp", ".guard.tmp"])
-def test_approved_batch_rejects_temporary_companions(env, suffix):
+@pytest.mark.parametrize("expected_completed_calls", [0, None])
+def test_approved_batch_rejects_temporary_companions(
+    env, suffix, expected_completed_calls
+):
     options = approved(env.service, **env.options)
     companion = Path(str(options["checkpoint"]) + suffix)
     companion.write_text("interrupted")
     with pytest.raises(ValueError, match="Unresolved checkpoint temporary file"):
-        benchmark_runner.run(env.service, **options, expected_completed_calls=0)
+        benchmark_runner.run(
+            env.service, **options, expected_completed_calls=expected_completed_calls
+        )
     env.client.responses.parse.assert_not_called()
     assert companion.read_text() == "interrupted"
+
+
+def test_git_checkpoint_denied_before_lock_or_dispatch(env, tmp_path):
+    repo = tmp_path / "other"
+    repo.mkdir()
+    (repo / ".git").mkdir()
+    env.options["checkpoint"] = repo / "private" / "checkpoint.json"
+    with pytest.raises(ValueError, match="outside Git"):
+        run(env.service, **env.options)
+    assert not (repo / "private").exists()
+    env.client.responses.parse.assert_not_called()
+    assert env.budget.committed_pln == 0

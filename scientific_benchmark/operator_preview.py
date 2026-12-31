@@ -4,12 +4,12 @@ import argparse
 import json
 import os
 import re
-import stat
 import sys
 from decimal import Decimal
-from pathlib import Path, PureWindowsPath
+from pathlib import Path
 
 from scientific_benchmark import benchmark_runner, freeze
+from scientific_benchmark.private_paths import check_regular, private_file
 from src.editorial_pipeline.screening.budget_controller import (
     BudgetConfig,
     BudgetController,
@@ -94,47 +94,16 @@ def _arguments(argv: list[str] | None, *, live: bool = False) -> argparse.Namesp
     return args
 
 
-def _check_regular(path: Path, *, optional: bool) -> None:
-    try:
-        mode = path.lstat().st_mode
-    except FileNotFoundError:
-        if optional:
-            return
-        raise
-    if not stat.S_ISREG(mode):
-        raise ValueError("Expected a regular file")
-
-
 def _private_path(path: Path, *, optional: bool = False) -> Path:
-    # Reject device namespaces and DOS aliases before any filesystem access.
-    windows = PureWindowsPath(path)
-    if windows.drive.startswith("\\\\") or any(
-        ":" in part
-        or "?" in part
-        or part.endswith((" ", "."))
-        or re.fullmatch(
-            r"CON|PRN|AUX|NUL|CONIN\$|CONOUT\$|CLOCK\$|(?:COM|LPT)[1-9¹²³]",
-            part.partition(".")[0].rstrip().upper(),
-        )
-        for part in windows.parts
-        if part not in (windows.anchor, "..")
-    ):
-        raise ValueError("Invalid private file")
-    _check_regular(path, optional=optional)
-    path = path.resolve()
-    if path.is_relative_to(freeze.ROOT) or any(
-        (parent / ".git").exists() for parent in path.parents
-    ):
-        raise ValueError("Private files must be outside Git")
-    return path
+    return private_file(path, optional=optional, root=freeze.ROOT)
 
 
 def _check_checkpoint(checkpoint: Path) -> tuple[Path, ...]:
     guard = checkpoint.with_name(checkpoint.name + ".guard")
     lock = checkpoint.with_name(checkpoint.name + ".lock")
     temporary = [p.with_name(p.name + ".tmp") for p in (checkpoint, guard)]
-    _check_regular(checkpoint, optional=True)
-    _check_regular(guard, optional=True)
+    check_regular(checkpoint, optional=True)
+    check_regular(guard, optional=True)
     for path in (lock, *temporary):
         try:
             path.lstat()
