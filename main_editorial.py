@@ -69,9 +69,17 @@ def _diagnostic_counts(report: ScreeningReport) -> list[dict[str, str | int]]:
     ]
 
 
+class _Parser(argparse.ArgumentParser):
+    def error(self, message):
+        # argparse errors can contain private paths or other user-supplied values.
+        super().error("Invalid screening arguments. See --help.")
+
+
 def main(argv=None):
-    parser = argparse.ArgumentParser(
-        description="AI Editorial Suite — deterministic demo"
+    parser = _Parser(
+        prog="main_editorial.py",
+        description="AI Editorial Suite — deterministic demo",
+        allow_abbrev=False,
     )
     parser.add_argument("--path", required=True)
     profiles = parser.add_mutually_exclusive_group()
@@ -87,19 +95,20 @@ def main(argv=None):
     parser.add_argument(
         "--authorized",
         action="store_true",
-        help="Confirm authorization for public demo documents",
+        help="Confirm authorization for public documents or aggregate diagnostics",
     )
     parser.add_argument(
         "--diagnostics",
         action="store_true",
-        help="Add local aggregate counts by fixed deterministic rule family",
+        help="Add aggregate rule counts for authorized public or synthetic input",
     )
     args = parser.parse_args(argv)
     if args.diagnostics and not (
         args.authorized and args.classification in {"public", "synthetic"}
     ):
-        parser.error(
-            "--diagnostics requires explicitly authorized public or synthetic input"
+        parser.exit(
+            2,
+            "--diagnostics requires --authorized and public or synthetic input.\n",
         )
     try:
         config = load_journal_config(

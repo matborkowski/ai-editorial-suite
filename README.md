@@ -72,6 +72,12 @@ python main_editorial.py --path samples/benchmark/04_table_figure_errors.docx --
 
 The CLI supports demo mode only. Unknown and confidential documents are denied. Public documents require appropriate authorization and the explicit --authorized flag. Never misclassify confidential documents as synthetic. The CLI uses an allowlisted aggregate summary (`to_summary()`), not the internal report, and does not persist reports. Extracted manuscript data is excluded from default ingestion-result serialization, but internal reports may still contain sensitive text. Do not serialize the entire pipeline result for a UI or export; the aggregate summary is the intended default presentation boundary. Deterministic reports identify the rules version and canonical journal-profile SHA-256 digest. No API credentials are required.
 
+Spell out long options in full. The CLI rejects abbreviations such as `--a`
+and `--author` with exit code 2. Syntax errors omit the supplied values.
+Use `--diagnostics` to include counts by rule family. This requires
+`--authorized` for both public and synthetic documents. Ordinary synthetic
+screening still works without that flag.
+
 The demo and [deterministic regression](docs/SYNTHETIC_BENCHMARK.md) generate temporary documents. The offline methodology simulation checks eight predefined scenarios. The last two commands generate six local synthetic files and screen one of them. Skip generation if the files already exist. The generator refuses to overwrite them.
 
 ## Local UI (synthetic documents only)

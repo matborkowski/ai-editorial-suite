@@ -18,6 +18,36 @@ from src.editorial_pipeline.screening_models import (
 _MARKER = "PRIVATE-MARKER-DO-NOT-OUTPUT"
 
 
+@pytest.mark.parametrize(
+    "args",
+    [
+        ["--classification", "public", "--a"],
+        ["--classification", "public", "--author"],
+        ["--classification", "public", "--authorize", "--diagnostics"],
+        ["--classification", "synthetic", "--authorized", "--diag"],
+        ["--classification", "public", "--authorized", _MARKER],
+        ["--classification", _MARKER],
+        ["--profile", _MARKER],
+        [f"--authorized={_MARKER}"],
+    ],
+)
+def test_invalid_cli_arguments_are_private_and_stop_before_loading(
+    args, monkeypatch, capsys
+):
+    def forbidden(*args, **kwargs):
+        pytest.fail("Invalid arguments must stop before configuration or screening")
+
+    monkeypatch.setattr(main_editorial, "load_journal_config", forbidden)
+    monkeypatch.setattr(main_editorial, "ScreeningPipeline", forbidden)
+    with pytest.raises(SystemExit) as exc:
+        main_editorial.main(["--path", f"{_MARKER}.docx", *args])
+    assert exc.value.code == 2
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert _MARKER not in captured.err
+    assert "--help" in captured.err
+
+
 def test_rule_counts_never_include_dynamic_identifiers_or_text():
     findings = [
         Finding(
