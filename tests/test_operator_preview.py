@@ -752,7 +752,7 @@ def test_reconcile_transaction_rollback(incident):
     db.close()
 
 
-def test_development_two_of_sixty(approved_batch, mock_live_sdk, tmp_path):
+def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
     """Simulate a separate development allocation with an isolated fake SDK."""
     options = approved_batch
     folder = benchmark_runner.ROOT
@@ -797,6 +797,28 @@ def test_development_two_of_sixty(approved_batch, mock_live_sdk, tmp_path):
         ("M001", 2, "completed"),
     ]
     assert mock_live_sdk[0].call_count == 2
+
+    # Resume only this synthetic allocation, using a fresh receipt per batch.
+    for start in range(2, 60, 2):
+        options["expected-completed"] = start
+        options["output"] = tmp_path / f"receipt-{start}.json"
+        assert invoke_live(options) == 0
+        receipt = json.loads(options["output"].read_bytes())
+        assert receipt["approved_start_completed_calls"] == start
+        assert receipt["pin"] == report["pin"]
+        state = json.loads(options["checkpoint"].read_bytes())
+        assert len(state["records"]) == mock_live_sdk[0].call_count == start + 2
+        assert state["run_status"] == ("completed" if start == 58 else "paused")
+
+    assert [(r["case_id"], r["run"], r["status"]) for r in state["records"]] == [
+        (case["case_id"], run, "completed") for case in cases for run in range(1, 4)
+    ]
+    options["expected-completed"] = 60
+    options["output"] = tmp_path / "extra.json"
+    assert invoke_live(options) == 1
+    assert not options["output"].exists()
+    assert mock_live_sdk[0].call_count == 60
+    assert all(client._client.is_closed for client in mock_live_sdk[1])
 
 
 def test_recover_decision_cli(incident, monkeypatch, capsys):
