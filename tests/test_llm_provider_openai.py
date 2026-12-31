@@ -18,6 +18,7 @@ from src.editorial_pipeline.screening_models import (
     BlockType,
     TextBlock,
 )
+from tests.sdk_stub import install_raw_response
 
 
 class FakeResponses:
@@ -36,6 +37,7 @@ class FakeResponses:
 class FakeClient:
     def __init__(self, responses):
         self.responses = responses
+        install_raw_response(responses)
 
 
 @pytest.fixture
@@ -351,3 +353,46 @@ def test_provider_handles_missing_usage_details(
     result = provider.assess_with_usage(request_envelope)
 
     assert result.usage == TokenUsage(1000, 500)
+
+
+def test_missing_deferred_parse_stops_at_preflight(request_envelope):
+    client = FakeClient(FakeResponses())
+    del client.responses.with_raw_response
+    provider = OpenAIProvider(model_id="test-model", client=client)
+    with pytest.raises(OpenAIProviderError, match="Incompatible"):
+        provider.preflight(request_envelope)
+    assert client.responses.calls == []
+
+
+@pytest.mark.parametrize("decoder_error", [True, False])
+def test_local_decoder_failure_preserves_only_usage(request_envelope, decoder_error):
+    client = FakeClient(
+        FakeResponses(
+            SimpleNamespace(
+                status="completed",
+                usage=SimpleNamespace(input_tokens=8, output_tokens=4),
+            )
+        )
+    )
+    dispatch = client.responses.with_raw_response.parse
+
+    def decode():
+        if decoder_error:
+            raise RuntimeError("PRIVATE_REJECTED_TEXT")
+        return SimpleNamespace(
+            status="incomplete", output_parsed="PRIVATE_REJECTED_TEXT"
+        )
+
+    def get_response(**options):
+        raw = dispatch(**options)
+        raw.parse = decode
+        return raw
+
+    client.responses.with_raw_response.parse = get_response
+    provider = OpenAIProvider(model_id="test-model", client=client)
+    with pytest.raises(OpenAIProviderError) as error:
+        provider.assess_with_usage(request_envelope)
+    assert len(client.responses.calls) == 1
+    assert error.value.usage == TokenUsage(8, 4)
+    assert not error.value.invalid_schema
+    assert "PRIVATE_REJECTED_TEXT" not in str(error.value)

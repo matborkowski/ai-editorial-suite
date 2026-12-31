@@ -8,8 +8,8 @@ requirements with `openai>=2.45.0,<3.0.0`. The minimum SDK is exercised
 with a local HTTP mock, including cache options and structured parsing.
 This test cannot establish model access or live endpoint support.
 
-- Uses `responses.parse(..., text_format=LLMAssessmentResponse)` for Pydantic
-  Structured Outputs.
+- Uses `responses.with_raw_response.parse` with
+  `text_format=LLMAssessmentResponse` for Pydantic Structured Outputs.
 - Sends the fixed system instructions separately from serialized source blocks.
 - Sets `store=False` (not a zero-retention guarantee).
 - Requests Standard processing with `service_tier="default"`.
@@ -84,9 +84,18 @@ Refusals, incomplete outputs, API failures and invalid structured responses
 must result in a sanitized failure. Do not retry automatically until request
 idempotency and billing behavior are explicitly designed.
 
-Known token usage is settled before scientific output validation,
-including usage associated with incomplete or rejected responses.
-Unknown billing retains the full reservation and blocks further calls.
+The adapter checks the response envelope and extracts usage before the SDK
+parses the assessment. Both steps use the same buffered HTTP response.
+A completed response with invalid assessment JSON or a schema violation
+is rejected as `invalid_schema`. An incomplete response or absent assessment
+remains a provider failure. The service settles reliable usage once in each
+case. The benchmark stops and keeps the failed attempt unresolved even
+after successful settlement. Rejected text is excluded from the checkpoint.
+
+A truncated assessment inside a complete envelope can have reliable usage.
+A truncated HTTP body, duplicate JSON keys in the envelope, or an unfinished
+request cannot establish final usage. Unknown billing retains the full
+reservation and blocks further calls.
 
 ## Synthetic smoke entry point
 

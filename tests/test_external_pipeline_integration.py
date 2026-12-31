@@ -49,6 +49,7 @@ from src.editorial_pipeline.screening_pipeline import (
     ScreeningPipeline,
 )
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
+from tests.sdk_stub import install_raw_response
 
 PARSER = "src.editorial_pipeline.secure_pipeline.extract_manuscript"
 
@@ -109,6 +110,7 @@ def env(tmp_path, monkeypatch):
         ),
     )
     client = Mock()
+    install_raw_response(client.responses)
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
         output_parsed=response,

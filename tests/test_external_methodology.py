@@ -35,11 +35,13 @@ from src.editorial_pipeline.screening_models import (
     JournalConfig,
     TextBlock,
 )
+from tests.sdk_stub import install_raw_response
 
 
 @pytest.fixture
 def setup(tmp_path):
     client = Mock()
+    install_raw_response(client.responses)
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
         output_parsed=LLMAssessmentResponse(

@@ -48,6 +48,14 @@ uncertainty recording both fail, the persisted dispatch marker
 continues to block subsequent calls, including after restart. The adapter alone is not
 a safe entry point.
 
+Only terminal Responses API envelopes supply final token counts. Input and
+output counts must be nonnegative integers. If present, `total_tokens` must
+be an integer equal to their sum. Cached and cache-write tokens together
+cannot exceed input tokens. Reasoning tokens must fit within output tokens
+and are never added to the output bill a second time. Missing optional
+details stay unknown. Missing required counts, malformed details or
+conflicting totals keep the full reservation pending reconciliation.
+
 ## Pricing and limits
 
 Do not treat example rates as current OpenAI prices. The application owner must

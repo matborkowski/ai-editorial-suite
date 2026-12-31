@@ -55,6 +55,38 @@ class TokenUsage:
             raise ValueError("Reasoning tokens exceed output tokens")
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    fields = dict(pairs)
+    if len(fields) != len(pairs):
+        raise ValueError("Ambiguous response fields")
+    return fields
+
+
+def _reported_usage(raw: Any) -> TokenUsage | None:
+    """Use only the envelope counters, before SDK coercion or content parsing."""
+    if not isinstance(raw, dict):
+        return None
+    inputs = raw.get("input_tokens_details")
+    outputs = raw.get("output_tokens_details")
+    if any(d is not None and not isinstance(d, dict) for d in (inputs, outputs)):
+        return None
+    try:
+        usage = TokenUsage(
+            input_tokens=raw.get("input_tokens"),
+            output_tokens=raw.get("output_tokens"),
+            cached_tokens=(inputs or {}).get("cached_tokens"),
+            cache_write_tokens=(inputs or {}).get("cache_write_tokens"),
+            reasoning_tokens=(outputs or {}).get("reasoning_tokens"),
+        )
+    except ValueError:
+        return None
+    if "total_tokens" in raw:
+        total = raw["total_tokens"]
+        if type(total) is not int or total != usage.input_tokens + usage.output_tokens:
+            return None
+    return usage
+
+
 @dataclass(frozen=True)
 class OpenAIResult:
     assessment: LLMAssessmentResponse
@@ -221,9 +253,10 @@ class OpenAIProvider(LLMProvider):
     def preflight(self, request: MethodologyRequest) -> None:
         """Check SDK call shape and effective client controls without making a request."""
         try:
-            inspect.signature(self._client.responses.parse).bind(
-                **self._call_options(request)
-            )
+            options = self._call_options(request)
+            responses = self._client.responses
+            inspect.signature(responses.parse).bind(**options)
+            inspect.signature(responses.with_raw_response.parse).bind(**options)
         except (AttributeError, TypeError, ValueError):
             raise OpenAIProviderError("Incompatible Responses SDK") from None
         if isinstance(self._client, OpenAI):
@@ -252,7 +285,10 @@ class OpenAIProvider(LLMProvider):
 
         call_options = self._call_options(validated_request)
         try:
-            response = self._client.responses.parse(**call_options)
+            raw = self._client.responses.with_raw_response.parse(**call_options)
+            body = raw.http_response.json(object_pairs_hook=_unique_object)
+            if body.get("object") != "response":
+                raise ValueError("Unexpected response envelope")
         except APITimeoutError:
             raise OpenAIProviderError(
                 "Provider timeout", category="provider_timeout"
@@ -279,29 +315,27 @@ class OpenAIProvider(LLMProvider):
                 "OpenAI response could not be processed"
             ) from None
 
-        usage = None
-        raw_usage = getattr(response, "usage", None)
-        if raw_usage is not None:
-            try:
-                input_details = getattr(raw_usage, "input_tokens_details", None)
-                output_details = getattr(raw_usage, "output_tokens_details", None)
-
-                usage = TokenUsage(
-                    input_tokens=raw_usage.input_tokens,
-                    output_tokens=raw_usage.output_tokens,
-                    cached_tokens=getattr(input_details, "cached_tokens", None),
-                    cache_write_tokens=getattr(
-                        input_details, "cache_write_tokens", None
-                    ),
-                    reasoning_tokens=getattr(output_details, "reasoning_tokens", None),
-                )
-            except (AttributeError, ValueError):
-                pass
-
-        if getattr(response, "status", None) != "completed":
+        status = body.get("status")
+        if status not in ("completed", "incomplete", "failed", "cancelled"):
+            raise OpenAIProviderError("OpenAI response was not completed")
+        usage = _reported_usage(body.get("usage"))
+        if status != "completed":
             raise OpenAIProviderError("OpenAI response was not completed", usage)
 
-        parsed = getattr(response, "output_parsed", None)
+        # Decode the same buffered response locally. No second submission.
+        try:
+            response = raw.parse()
+            parsed = getattr(response, "output_parsed", None)
+        except ValidationError:
+            raise OpenAIProviderError(
+                "OpenAI structured output failed validation", usage, invalid_schema=True
+            ) from None
+        except Exception:
+            raise OpenAIProviderError(
+                "OpenAI response could not be processed", usage
+            ) from None
+        if getattr(response, "status", None) != "completed":
+            raise OpenAIProviderError("OpenAI response was not completed", usage)
         if parsed is None:
             raise OpenAIProviderError("OpenAI returned no structured assessment", usage)
 

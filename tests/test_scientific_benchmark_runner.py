@@ -31,6 +31,7 @@ from src.editorial_pipeline.screening.provider_registry import (
     ProviderRegistry,
 )
 from src.editorial_pipeline.screening_models import AssessmentStatus, JournalConfig
+from tests.sdk_stub import install_raw_response
 
 
 def approved(service, **options):
@@ -56,6 +57,7 @@ def env(tmp_path, monkeypatch):
     manifest = tmp_path / "manifest.json"
     pin = freeze.create(freeze.ROOT, manifest, "fixture")
     client = Mock()
+    install_raw_response(client.responses)
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
         model="test-model-snapshot",
@@ -1261,3 +1263,131 @@ def test_git_checkpoint_denied_before_lock_or_dispatch(env, tmp_path):
     assert not (repo / "private").exists()
     env.client.responses.parse.assert_not_called()
     assert env.budget.committed_pln == 0
+
+
+@pytest.mark.parametrize(
+    ("case", "failure", "schema_valid"),
+    [
+        ("valid", None, True),
+        ("foreign", "invalid_source", True),
+        ("empty", "provider_error", None),
+        ("no_findings", "invalid_schema", False),
+        ("truncated", "provider_error", None),
+        ("broken_json", "invalid_schema", False),
+        ("no_usage", "invalid_schema", False),
+        ("bad_total", "usage_unavailable", True),
+        ("bad_cache", "invalid_schema", False),
+        ("bad_reasoning", "provider_error", None),
+    ],
+)
+def test_sdk_settlement_is_independent_of_assessment(
+    isolated_plan, tmp_path, case, failure, schema_valid, capsys, caplog
+):
+    """One HTTP exchange, one durable ledger entry, no rejected text in the run."""
+    from scientific_benchmark.operator_preview import BUDGET
+
+    env = isolated_plan
+    budget = BudgetController(tmp_path / "usage.sqlite3", BUDGET)
+    env.service._budget = budget
+    requests = []
+    uncertain = case in {"no_usage", "bad_total", "bad_cache", "bad_reasoning"}
+    incomplete = case in {"truncated", "bad_reasoning"}
+    status = "incomplete" if incomplete else "completed"
+    assessment = env.client.responses.parse.return_value.output_parsed.model_dump(
+        mode="json"
+    )
+    if case == "foreign":
+        assessment["assessed_block_ids"] = ["foreign"]
+    if schema_valid is False:
+        assessment["status"] = "issues_detected"
+    if failure:
+        assessment["summary"] = "PRIVATE_REJECTED_TEXT"
+    text = json.dumps(assessment)
+    if incomplete or case == "broken_json":
+        text = text[:-1]
+    message = {
+        "type": "message",
+        "role": "assistant",
+        "id": "msg_mock",
+        "status": status,
+        "content": [{"type": "output_text", "annotations": [], "text": text}],
+    }
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(
+            200,
+            json={
+                "id": "resp_mock",
+                "object": "response",
+                "model": "offline",
+                "status": status,
+                "output": [] if case == "empty" else [message],
+                "usage": None
+                if case == "no_usage"
+                else {
+                    "input_tokens": 1000,
+                    "output_tokens": 500,
+                    "total_tokens": 1501 if case == "bad_total" else 1500,
+                    "input_tokens_details": {
+                        "cached_tokens": 950 if case == "bad_cache" else 200,
+                        "cache_write_tokens": 100,
+                    },
+                    "output_tokens_details": {
+                        "reasoning_tokens": 501 if case == "bad_reasoning" else 300
+                    },
+                },
+            },
+        )
+
+    with OpenAI(
+        api_key="offline-test",
+        base_url="https://api.openai.com/v1",
+        timeout=120.0,
+        max_retries=0,
+        http_client=httpx.Client(
+            transport=httpx.MockTransport(respond), trust_env=False
+        ),
+    ) as sdk:
+        env.service._provider = OpenAIProvider(model_id="test-model", client=sdk)
+        options = dict(env.options)
+        options.pop("approved_pin")
+        options = approved(env.service, **options)
+        state = benchmark_runner.run(env.service, **options)
+        assert adjudication.read_checkpoint(options["checkpoint"]) == state
+        row = state["records"][0]
+        if failure:
+            assert state["run_status"] == "stopped"
+            assert row["status"] == "unresolved"
+            assert row["failure"] == failure
+            assert "response" not in row
+            with pytest.raises(ValueError, match="Unresolved"):
+                benchmark_runner.run(env.service, **options)
+        else:
+            assert row["status"] == "completed"
+        assert len(requests) == 1
+        assert row["schema_valid"] is schema_valid
+
+    reopened = BudgetController.open_existing(budget.database_path, BUDGET)
+    assert reopened.availability()[1] is uncertain
+    with reopened._connect() as db:
+        entries = db.execute(
+            "SELECT status, actual_input_tokens, actual_output_tokens, "
+            "cached_tokens, cache_write_tokens, reasoning_tokens FROM budget_entries"
+        ).fetchall()
+    if uncertain:
+        assert row["estimated_cost_pln"] is None
+        assert reopened.committed_pln == Decimal("0.500280")
+        assert entries == [("uncertain", None, None, None, None, None)]
+    else:
+        assert row["phase"] == "response_received"
+        # 700 ordinary + 200 cached + 100 written. Reasoning is part of 500 output.
+        assert (
+            Decimal(row["estimated_cost_pln"])
+            == reopened.committed_pln
+            == Decimal("0.036685")
+        )
+        assert entries == [("settled", 1000, 500, 200, 100, 300)]
+    assert "PRIVATE_REJECTED_TEXT" not in json.dumps(state) + caplog.text + str(
+        capsys.readouterr()
+    )

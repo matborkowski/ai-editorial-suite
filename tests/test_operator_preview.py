@@ -23,6 +23,7 @@ from src.editorial_pipeline.screening.external_methodology import (
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening.llm_provider_openai import OpenAIProvider
 from src.editorial_pipeline.screening_models import AssessmentStatus
+from tests.sdk_stub import install_raw_response
 
 REAL_RUN = benchmark_runner.run
 REAL_ASSESS = ExternalMethodologyService.assess
@@ -504,6 +505,7 @@ def mock_live_sdk(monkeypatch):
             self.base_url = base_url
             self._client = http_client
             self.responses = SimpleNamespace(parse=parse)
+            install_raw_response(self.responses)
             clients.append(self)
 
         def close(self):

@@ -8,6 +8,7 @@ from scientific_benchmark import api_smoke
 from scientific_benchmark.benchmark_runner import load_cases, to_context
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
 from src.editorial_pipeline.screening_models import AssessmentStatus
+from tests.sdk_stub import install_raw_response
 
 
 @pytest.fixture
@@ -28,6 +29,7 @@ def local(monkeypatch, tmp_path):
         monkeypatch.setenv(name, value)
     factory = MagicMock()
     client = factory.return_value.__enter__.return_value
+    install_raw_response(client.responses)
     client.responses.parse.return_value = SimpleNamespace(
         status="completed",
         model="test-model-snapshot",

@@ -168,3 +168,42 @@ def test_cr44_sdk_initialization_failure_closes_http_client(monkeypatch):
         OpenAIProvider(model_id="offline")
     assert captured[0].is_closed
     assert "private error" not in str(error.value)
+
+
+@pytest.mark.parametrize(
+    "usage",
+    [
+        '{"input_tokens":2,"input_tokens":5,"output_tokens":4}',
+        '{"input_tokens":2,"output_tokens":4,"total_tokens":6.0}',
+        '{"input_tokens":"2","output_tokens":4}',
+        '{"input_tokens":true,"output_tokens":4}',
+        '{"input_tokens":2,"output_tokens":4,"input_tokens_details":[]}',
+        '{"input_tokens":2,"output_tokens":4,"output_tokens_details":"unknown"}',
+    ],
+)
+def test_ambiguous_raw_counters_are_never_coerced(envelope, usage):
+    body = '{"object":"response","status":"incomplete","usage":' + usage + "}"
+    with sdk_client(lambda _: httpx.Response(200, content=body)) as client:
+        with pytest.raises(OpenAIProviderError) as error:
+            OpenAIProvider(model_id="offline", client=client).assess_with_usage(
+                envelope
+            )
+    assert error.value.usage is None
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        '{"object":"response","status":"completed","usage":USAGE,"output":',
+        '{"object":"other","status":"completed","usage":USAGE}',
+        '{"object":"response","status":"in_progress","usage":USAGE}',
+    ],
+)
+def test_no_settlement_from_partial_or_unexpected_envelopes(envelope, body):
+    body = body.replace("USAGE", '{"input_tokens":2,"output_tokens":4}')
+    with sdk_client(lambda _: httpx.Response(200, content=body)) as client:
+        with pytest.raises(OpenAIProviderError) as error:
+            OpenAIProvider(model_id="offline", client=client).assess_with_usage(
+                envelope
+            )
+    assert error.value.usage is None
