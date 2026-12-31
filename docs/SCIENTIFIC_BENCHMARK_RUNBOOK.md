@@ -307,3 +307,43 @@ Keep decisions tied to the same guarded checkpoint. Check the original
 plan and manifest digests, exact references and `inputs_verified=true`
 before using the report. Record single-expert exploratory results separately
 from independent validation.
+
+## Initial dispatch incident
+
+The live launcher rejects missing or implausible local keys (fewer than
+20 printable ASCII characters or any whitespace) before opening the client
+or reserving funds. This heuristic does not verify access. Provider failures
+are classified using a fixed allowlist for authentication, permissions, rate
+or quota limits, connection errors, timeouts and selected HTTP categories.
+No message body or key is logged. Earlier generic errors stay generic.
+
+Stop all writers. Use the audited interpreter in an interactive terminal
+without API credentials. Keep all files outside Git. Run
+`python -m scientific_benchmark.reconcile` with the following options:
+
+- `--ledger`, `--checkpoint`, `--receipt` and `--owner`: original private
+  SQLite file, stopped checkpoint, pre-dispatch receipt and owner record.
+- `--archive`: a new private directory beside these files for the first
+  invocation. Supply the original plan PIN and owner record digest from
+  independent storage at the hidden prompts. Preserve the resulting backup.
+  This phase copies the five artifacts including the guard and never settles.
+- Only after the [billing review](API_BUDGET_CONTROL.md#administrative-settlement-of-an-initial-development-incident),
+  repeat with the same archive and add `--evidence` (separate private evidence
+  file) and `--actual-pln` (exact nonnegative value with six decimal places).
+  Review and independently retain the proposed decision digest. No change
+  to the ledger occurs at this stage.
+- Only with explicit owner approval of that exact disposition, repeat the
+  proposal with `--approve` and its retained decision digest. Keep the
+  exclusive decision file. If interrupted, inspect the ledger journal and
+  decision before any action. A decision file alone does not prove a commit.
+
+If the decision was written but settlement failed, stop all writers and
+verify the ledger against the original backup and inspect the journal.
+Only after confirming no commit and renewing owner approval, repeat the
+same approved command with `--recover-decision`. This requires the original
+decision bytes and all normal checks. A missing, partial or different
+decision, changed ledger or uncertain commit requires manual review.
+Never delete or replace the decision. Recovery makes no provider request.
+
+Never modify or resume the original checkpoint. Any missing guard, mismatched
+reservation, pending writer or unexplained state stops this workflow.

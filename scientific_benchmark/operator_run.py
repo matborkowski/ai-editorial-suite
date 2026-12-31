@@ -20,9 +20,21 @@ from src.editorial_pipeline.screening.provider_registry import (
 )
 
 
+class InvalidLocalCredential(ValueError):
+    """Malformed local input before opening any provider or reserving funds."""
+
+
 def _execute(args):
     if any(name in os.environ for name in ("CI", "GITHUB_ACTIONS", "OPENAI_LOG")):
         raise ValueError("Live benchmark prohibited in this environment")
+    key = os.environ.get("OPENAI_API_KEY", "")
+    if (
+        len(key) < 20
+        or not key.isascii()
+        or not key.isprintable()
+        or any(c.isspace() for c in key)
+    ):
+        raise InvalidLocalCredential
     args.output = operator_preview._private_path(args.output, optional=True)
     args.checkpoint = operator_preview._private_path(args.checkpoint, optional=True)
     report, budget, plan_options = operator_preview._prepare(args)
@@ -85,6 +97,9 @@ def main(argv: list[str] | None = None) -> int:
     args = operator_preview._arguments(argv, live=True)
     try:
         summary = _execute(args)
+    except InvalidLocalCredential:
+        print("Invalid local API key format. No dispatch attempted.", file=sys.stderr)
+        return 2
     except Exception:
         # Do not log exceptions or infer that nothing was dispatched.
         print(

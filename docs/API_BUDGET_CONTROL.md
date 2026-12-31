@@ -165,7 +165,7 @@ after development and is outside this exception.
 
 ## Known limitations
 
-- Undispatched reservations may remain charged after an interrupted or denied dispatch. Administrative reconciliation is not implemented.
+- Undispatched reservations may remain charged after an interrupted or denied dispatch. The initial-dispatch procedure below excludes undispatched rows.
 - Workers sharing a ledger must use consistent, reviewed budget and pricing configuration.
 
 - The module models standard input, cached input, cache-write and output pricing.
@@ -176,7 +176,33 @@ after development and is outside this exception.
 - An actual charge may exceed a reservation if the token estimate or price
   configuration is wrong; the actual amount is recorded and subsequent calls
   are blocked until reconciliation, even below the total limit. Uncertain
-  reservations also block subsequent calls; an administrative reconciliation
-  workflow is not implemented. Existing in-flight reservations are not cancelled.
+  reservations also block subsequent calls; see the limited administrative
+  procedure below. Existing in-flight reservations are not cancelled.
 - Human review and provider-side billing controls remain necessary; do not assume project alerts
   enforce a hard spending cap.
+
+## Administrative settlement of an initial development incident
+
+Only the owner may settle a single mapped development attempt with a stopped,
+guarded checkpoint, dispatch intent, unknown outcome, no usage cost and exactly
+one uncertain reservation. This workflow assumes a trusted operator on a
+private machine. The CLI cannot authenticate that person or establish that a
+billing document is genuine or complete. No automated inference is allowed.
+
+Use independent provider evidence attributable to the specific attempt
+(project, time window and available request records). Require a definitive
+no-charge finding or a documented amount reconciled against provider billing
+and the original pricing and conversion policy. Preserve the evidence and
+calculation privately. An empty usage view, rounded totals, local paste test,
+elapsed time or status code alone cannot establish zero cost. If the evidence
+is insufficient, keep the full reservation blocked and escalate to provider
+support. Do not retry, substitute a ledger or start a new allocation.
+
+The [offline procedure](SCIENTIFIC_BENCHMARK_RUNBOOK.md#initial-dispatch-incident)
+records the previous status, original reservation, actual cost, UTC time
+and evidence, decision and ledger digests in budget_reconciliations in the
+same SQLite transaction as settlement. Token details remain unknown.
+Overruns still block dispatch. The original checkpoint remains stopped
+and unscorable even after a confirmed zero charge. The zero-attempt
+re-enrollment gate cannot be reused. Any future experiment requires a
+separate recovery review, new clean revision, freeze, plan and approval.

@@ -45,7 +45,11 @@ def sdk_client(handler, **changes):
     return OpenAI(**(options | changes))
 
 
-def test_sdk_request_and_response_offline(envelope):
+@pytest.mark.parametrize("written", [None, 0, 6])
+def test_sdk_request_and_response_offline(envelope, written):
+    details = {"cached_tokens": 2}
+    if written is not None:
+        details["cache_write_tokens"] = written
     requests = []
 
     def respond(request):
@@ -80,7 +84,12 @@ def test_sdk_request_and_response_offline(envelope):
                         ],
                     }
                 ],
-                "usage": {"input_tokens": 9, "output_tokens": 4, "total_tokens": 13},
+                "usage": {
+                    "input_tokens": 9,
+                    "input_tokens_details": details,
+                    "output_tokens": 4,
+                    "total_tokens": 13,
+                },
             },
         )
 
@@ -97,6 +106,8 @@ def test_sdk_request_and_response_offline(envelope):
     assert payload["store"] is False
     assert result.assessment.assessed_block_ids == ("b1",)
     assert result.usage.input_tokens == 9
+    assert result.usage.cached_tokens == 2
+    assert result.usage.cache_write_tokens == written
 
 
 @pytest.mark.parametrize(

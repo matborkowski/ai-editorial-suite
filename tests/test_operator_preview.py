@@ -432,6 +432,7 @@ def test_fail_closed(options, problem, tmp_path, capsys):
 
 @pytest.fixture
 def approved_batch(options, monkeypatch, tmp_path):
+    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-credential-for-mock-only")
     for key in ("CI", "GITHUB_ACTIONS", "OPENAI_LOG"):
         monkeypatch.delenv(key, raising=False)
     assert invoke(options) == 0
@@ -549,3 +550,307 @@ def test_live_failure_stops_and_sanitizes(approved_batch, mock_live_sdk, capsys)
     assert state["records"][0]["status"] == "unresolved"
     assert "private payload" not in capsys.readouterr().out
     assert "private payload" not in json.dumps(state)
+
+
+@pytest.mark.parametrize(
+    "key", [None, "", "v", "x" * 24 + " ", "ą" * 24, "x" * 20 + "\n"]
+)
+def test_bad_key_no_receipt_or_reservation(approved_batch, monkeypatch, capsys, key):
+    if key is None:
+        monkeypatch.delenv("OPENAI_API_KEY")
+    else:
+        monkeypatch.setenv("OPENAI_API_KEY", key)
+    before = approved_batch["ledger"].read_bytes()
+    assert invoke_live(approved_batch) == 2
+    assert "Invalid local API key format" in capsys.readouterr().err
+    assert approved_batch["ledger"].read_bytes() == before
+    assert not approved_batch["output"].exists()
+    assert not approved_batch["checkpoint"].exists()
+
+
+@pytest.fixture
+def incident(approved_batch, mock_live_sdk, tmp_path):
+    mock_live_sdk[0].side_effect = RuntimeError("private")
+    a = approved_batch
+    assert invoke_live(a) == 3
+    owner = tmp_path / "owner.json"
+    owner.write_text(
+        json.dumps(
+            {
+                "ledger_id": a["expected-ledger-id"],
+                "ledger_path_sha256": a["expected-ledger-path-sha256"],
+                "decision": "OWNER_REENROLLED_B",
+                "api_authorized": False,
+                "prior_plan_resume": False,
+                "original_identity_verified": False,
+            }
+        )
+    )
+    args = SimpleNamespace(
+        ledger=a["ledger"],
+        checkpoint=a["checkpoint"],
+        receipt=a["output"],
+        owner=owner,
+        archive=tmp_path / "archive",
+        evidence=None,
+        approve=None,
+        actual_pln=None,
+    )
+    return args, a["approved-pin"], freeze.digest(owner.read_bytes())
+
+
+@pytest.mark.parametrize("amount", ["0.000000", "0.003212", "1.000000"])
+def test_offline_resolution(incident, amount, capsys, approved_batch):
+    import sqlite3
+
+    from scientific_benchmark import reconcile
+
+    a, pin, owner = incident
+    original = a.checkpoint.read_bytes()
+    before = a.ledger.read_bytes()
+    reconcile.run(*incident)
+    assert a.ledger.read_bytes() == before
+    assert (a.archive / a.ledger.name).read_bytes() == before
+    a.evidence = a.owner.parent / "evidence"
+    a.evidence.write_text("synthetic verified receipt")
+    a.actual_pln = amount
+    reconcile.run(*incident)
+    digest = capsys.readouterr().out.split()[-1]
+    assert len(digest) == 64 and a.ledger.read_bytes() == before
+    a.approve = digest
+    a.evidence.write_text("changed")
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    assert a.ledger.read_bytes() == before
+    a.evidence.write_text("synthetic verified receipt")
+    reconcile.run(*incident)
+    assert a.checkpoint.read_bytes() == original
+    with sqlite3.connect(a.ledger) as db:
+        assert db.execute(
+            "SELECT original_status,actual_pln,decision_sha256 FROM budget_reconciliations"
+        ).fetchall() == [("uncertain", amount, digest)]
+        assert db.execute(
+            "SELECT status,actual_pln,dispatch_started,actual_input_tokens FROM budget_entries"
+        ).fetchall() == [("settled", amount, 1, None)]
+    db.close()
+    assert BudgetController.open_existing(
+        a.ledger, operator_preview.BUDGET
+    ).availability()[1] == (Decimal(amount) > Decimal("0.500280"))
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    approved_batch["output"] = a.owner.parent / "new-receipt.json"
+    assert invoke_live(approved_batch) == 1
+    assert not approved_batch["output"].exists()
+
+
+@pytest.mark.parametrize(
+    "problem",
+    [
+        "pin",
+        "digest",
+        "receipt",
+        "checkpoint",
+        "guard",
+        "sidecar",
+        "lock",
+        "attempt",
+        "approved",
+        "linked",
+    ],
+)
+def test_incident_rejects_mismatch(incident, problem):
+    import sqlite3
+
+    from scientific_benchmark import reconcile
+
+    a, pin, digest = incident
+    if problem == "pin":
+        pin = "0" * 64
+    if problem == "digest":
+        digest = "0" * 64
+    if problem == "receipt":
+        a.receipt.write_text("{}")
+    if problem == "checkpoint":
+        a.checkpoint.write_text("{}")
+    if problem == "guard":
+        a.checkpoint.with_suffix(".json.guard").write_text("[]")
+    if problem == "sidecar":
+        a.ledger.with_suffix(".sqlite3-wal").touch()
+    if problem == "lock":
+        a.checkpoint.with_suffix(".json.lock").touch()
+    if problem == "approved":
+        a.approve = "0" * 64
+    if problem == "linked":
+        a.ledger.with_suffix(".copy").hardlink_to(a.ledger)
+    if problem == "attempt":
+        with sqlite3.connect(a.ledger) as db:
+            db.execute("UPDATE benchmark_attempts SET repetition=2")
+        db.close()
+    before = a.ledger.read_bytes()
+    with pytest.raises((ValueError, KeyError)):
+        reconcile.run(a, pin, digest)
+    assert a.ledger.read_bytes() == before
+    assert not a.archive.exists()
+
+
+def test_reconcile_cli_backup_only(incident, monkeypatch, capsys):
+    import sys
+
+    from scientific_benchmark import reconcile
+
+    a, pin, digest = incident
+    argv = [
+        s
+        for k in ("checkpoint", "receipt", "owner", "ledger", "archive")
+        for s in ("--" + k, str(getattr(a, k)))
+    ]
+    for name in ("CI", "GITHUB_ACTIONS", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+    monkeypatch.setattr(
+        reconcile.getpass, "getpass", Mock(side_effect=[pin, digest, pin, digest])
+    )
+    assert reconcile.main(argv) == 0
+    assert reconcile.main(argv) == 1
+    output = capsys.readouterr()
+    assert pin not in output.out + output.err
+    assert "backup verified" in output.out
+    assert "STOP" in output.err
+
+
+def test_reconcile_transaction_rollback(incident):
+    import sqlite3
+
+    from scientific_benchmark import reconcile
+
+    a, pin, digest = incident
+    with sqlite3.connect(a.ledger) as db:
+        db.execute(
+            "CREATE TRIGGER fail BEFORE UPDATE ON budget_entries BEGIN SELECT RAISE(ABORT,'stop'); END"
+        )
+    db.close()
+    raw, key, _, _ = reconcile.inspect(a, pin, digest)
+    budget = BudgetController.open_existing(a.ledger, operator_preview.BUDGET)
+    with pytest.raises(sqlite3.IntegrityError):
+        budget.reconcile_uncertain(
+            plan_pin=key[0],
+            case_id=key[1],
+            repetition=key[2],
+            reservation_id=key[3],
+            ledger_sha256=freeze.digest(raw[a.ledger.name]),
+            evidence_sha256="b" * 64,
+            decision_sha256="c" * 64,
+            actual_pln="0.000000",
+        )
+    with sqlite3.connect(a.ledger) as db:
+        assert not db.execute(
+            "SELECT name FROM sqlite_master WHERE name='budget_reconciliations'"
+        ).fetchall()
+        assert db.execute(
+            "SELECT status,actual_pln FROM budget_entries"
+        ).fetchall() == [("uncertain", None)]
+    db.close()
+
+
+def test_development_two_of_sixty(approved_batch, mock_live_sdk, tmp_path):
+    """Simulate a separate development allocation with an isolated fake SDK."""
+    options = approved_batch
+    folder = benchmark_runner.ROOT
+    source = Path(__file__).resolve().parents[1] / "scientific_benchmark"
+    shutil.copyfile(
+        source / "development_cases.json", folder / "development_cases.json"
+    )
+    cases = json.loads((folder / "development_cases.json").read_bytes())
+    # No production labels or test cases are needed by the mock plan.
+    refs = [
+        {"case_id": c["case_id"], "split": "development", "expected_class": "no_issue"}
+        for c in cases
+    ]
+    refs.append({"case_id": "test", "split": "test", "expected_class": "no_issue"})
+    (folder / "ground_truth.json").write_text(json.dumps(refs))
+    manifest = tmp_path / "development-manifest.json"
+    options.update(
+        {
+            "manifest": manifest,
+            "manifest-pin": freeze.create(freeze.ROOT, manifest, "mock"),
+            "total-calls": 60,
+            "max-pln": "30.016800",
+            "max-calls": 2,
+            "checkpoint": tmp_path / "mock-development.json",
+        }
+    )
+    preview = {
+        k: v
+        for k, v in options.items()
+        if k not in ("approved-pin", "expected-completed", "max-calls")
+    }
+    preview["output"] = tmp_path / "fresh.json"
+    assert invoke(preview) == 0
+    report = json.loads(preview["output"].read_bytes())
+    assert report["pending_calls"] == 60
+    options["approved-pin"] = report["pin"]
+    assert invoke_live(options) == 0
+    state = json.loads(options["checkpoint"].read_bytes())
+    assert state["run_status"] == "paused" and state["stop_reason"] == "batch_limit"
+    assert [(r["case_id"], r["run"], r["status"]) for r in state["records"]] == [
+        ("M001", 1, "completed"),
+        ("M001", 2, "completed"),
+    ]
+    assert mock_live_sdk[0].call_count == 2
+
+
+def test_recover_decision_cli(incident, monkeypatch, capsys):
+    import sqlite3
+    import sys
+
+    from scientific_benchmark import reconcile
+
+    a, pin, owner = incident
+    for name in ("CI", "GITHUB_ACTIONS", "OPENAI_API_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+
+    def invoke_cli(argv):
+        monkeypatch.setattr(reconcile.getpass, "getpass", Mock(side_effect=[pin, owner]))
+        return reconcile.main(argv)
+
+    argv = [
+        item
+        for name in ("checkpoint", "receipt", "owner", "ledger", "archive")
+        for item in ("--" + name, str(getattr(a, name)))
+    ]
+    before = a.ledger.read_bytes()
+    checkpoint = a.checkpoint.read_bytes()
+    assert invoke_cli(argv) == 0
+    evidence = a.owner.parent / "proof.txt"
+    evidence.write_text("synthetic receipt")
+    argv += ["--evidence", str(evidence), "--actual-pln", "0.003212"]
+    assert invoke_cli(argv) == 0
+    digest = capsys.readouterr().out.split()[-1]
+    approved = argv + ["--approve", digest]
+    recovery = approved + ["--recover-decision"]
+    assert invoke_cli(recovery) == 1
+    with monkeypatch.context() as patch:
+        fail = Mock(side_effect=OSError("interrupted before settlement"))
+        patch.setattr(BudgetController, "reconcile_uncertain", fail)
+        assert invoke_cli(approved) == 1
+        fail.assert_called_once()
+    decision = a.archive / "owner-decision.json"
+    original = decision.read_bytes()
+    assert hashlib.sha256(original).hexdigest() == digest
+    assert invoke_cli(approved) == 1
+    assert invoke_cli(argv + ["--recover-decision"]) == 1
+    decision.write_bytes(original[:-1])
+    assert invoke_cli(recovery) == 1
+    assert decision.read_bytes() == original[:-1]
+    decision.write_bytes(original)
+    assert a.ledger.read_bytes() == before
+    assert invoke_cli(recovery) == 0
+    assert invoke_cli(recovery) == 1
+    assert decision.read_bytes() == original
+    assert a.checkpoint.read_bytes() == checkpoint
+    with sqlite3.connect(a.ledger) as db:
+        assert db.execute(
+            "SELECT decision_sha256,actual_pln FROM budget_reconciliations"
+        ).fetchall() == [(digest, "0.003212")]
+    db.close()

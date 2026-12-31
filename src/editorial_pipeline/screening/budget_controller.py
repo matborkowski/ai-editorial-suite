@@ -524,3 +524,69 @@ class BudgetController:
     @property
     def remaining_pln(self) -> Decimal:
         return self.config.limit_pln - self.committed_pln
+
+    def reconcile_uncertain(
+        self,
+        *,
+        plan_pin: str,
+        case_id: str,
+        repetition: int,
+        reservation_id: str,
+        ledger_sha256: str,
+        evidence_sha256: str,
+        decision_sha256: str,
+        actual_pln: str,
+    ) -> None:
+        """Owner-reviewed financial disposition only. Never repair a checkpoint."""
+        import hashlib
+        import re
+
+        if not all(
+            re.fullmatch("[0-9a-f]{64}", x)
+            for x in (plan_pin, ledger_sha256, evidence_sha256, decision_sha256)
+        ) or not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})[.][0-9]{6}", actual_pln):
+            raise BudgetError("Invalid reconciliation inputs")
+        with self._connect() as con:
+            if (
+                hashlib.sha256(Path(self.database_path).read_bytes()).hexdigest()
+                != ledger_sha256
+            ):
+                raise BudgetError("Ledger changed")
+            row = con.execute(
+                """SELECT b.reserved_pln FROM budget_entries b
+                JOIN benchmark_attempts a ON b.reservation_id=a.reservation_id
+                WHERE a.plan_pin=? AND a.case_id=? AND a.repetition=? AND a.reservation_id=?
+                AND b.status='uncertain' AND b.dispatch_started=1 AND b.actual_pln IS NULL""",
+                (plan_pin, case_id, repetition, reservation_id),
+            ).fetchone()
+            if row is None:
+                raise BudgetError("No matching uncertain attempt")
+            self._committed_total(con)
+            con.execute("""CREATE TABLE IF NOT EXISTS budget_reconciliations (
+                reservation_id TEXT PRIMARY KEY REFERENCES budget_entries(reservation_id),
+                original_status TEXT NOT NULL, reserved_pln TEXT NOT NULL,
+                actual_pln TEXT NOT NULL, ledger_sha256 TEXT NOT NULL,
+                evidence_sha256 TEXT NOT NULL, decision_sha256 TEXT NOT NULL,
+                recorded_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+            con.execute(
+                """INSERT INTO budget_reconciliations
+                (reservation_id,original_status,reserved_pln,actual_pln,ledger_sha256,evidence_sha256,decision_sha256)
+                VALUES (?,'uncertain',?,?,?,?,?)""",
+                (
+                    reservation_id,
+                    row[0],
+                    actual_pln,
+                    ledger_sha256,
+                    evidence_sha256,
+                    decision_sha256,
+                ),
+            )
+            if (
+                con.execute(
+                    """UPDATE budget_entries SET actual_pln=?,status='settled'
+                    WHERE reservation_id=? AND status='uncertain' AND actual_pln IS NULL AND dispatch_started=1""",
+                    (actual_pln, reservation_id),
+                ).rowcount
+                != 1
+            ):
+                raise BudgetError("Concurrent change")

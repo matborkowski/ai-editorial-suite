@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 import httpx
-from openai import APIConnectionError, APIError, APITimeoutError, OpenAI
+from openai import APIConnectionError, APIError, APIStatusError, APITimeoutError, OpenAI
 from pydantic import ValidationError
 
 from src.editorial_pipeline.screening.llm_models import LLMAssessmentResponse
@@ -62,6 +62,20 @@ class OpenAIResult:
     execution: APIExecutionMetadata
 
 
+HTTP_FAILURES = {
+    400: "invalid_request",
+    401: "authentication_error",
+    403: "permission_denied",
+    404: "resource_unavailable",
+    429: "rate_or_quota_limit",
+}
+FAILURE_CODES = frozenset(HTTP_FAILURES.values()) | {
+    "provider_timeout",
+    "connection_error",
+    "provider_server_error",
+}
+
+
 class OpenAIProviderError(RuntimeError):
     """Sanitized provider failure with usage if available."""
 
@@ -71,10 +85,12 @@ class OpenAIProviderError(RuntimeError):
         usage: TokenUsage | None = None,
         *,
         invalid_schema: bool = False,
+        category: str = "provider_error",
     ):
         super().__init__(message)
         self.usage = usage
         self.invalid_schema = invalid_schema
+        self.category = category if category in FAILURE_CODES else "provider_error"
 
 
 def _safe_identifier(value: Any) -> str | None:
@@ -237,8 +253,24 @@ class OpenAIProvider(LLMProvider):
         call_options = self._call_options(validated_request)
         try:
             response = self._client.responses.parse(**call_options)
-        except (APITimeoutError, APIConnectionError):
-            raise OpenAIProviderError("OpenAI request failed or timed out") from None
+        except APITimeoutError:
+            raise OpenAIProviderError(
+                "Provider timeout", category="provider_timeout"
+            ) from None
+        except APIConnectionError:
+            raise OpenAIProviderError(
+                "Provider connection failed", category="connection_error"
+            ) from None
+        except APIStatusError as exc:
+            code = exc.status_code
+            category = (
+                "provider_server_error"
+                if 500 <= code < 600
+                else HTTP_FAILURES.get(code, "provider_error")
+            )
+            raise OpenAIProviderError(
+                "Provider HTTP error", category=category
+            ) from None
         except APIError:
             raise OpenAIProviderError("OpenAI API returned an error") from None
         except Exception:

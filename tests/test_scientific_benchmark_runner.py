@@ -1016,7 +1016,21 @@ def test_preview_only_requires_funds_for_outstanding_calls(env):
 
 
 @pytest.mark.parametrize(
-    "event", ["ambient", "redirects", "http_307", "timeout", "success"]
+    "event",
+    [
+        "ambient",
+        "redirects",
+        "http_307",
+        "timeout",
+        "success",
+        "400",
+        "404",
+        "401",
+        "403",
+        "429",
+        "500",
+        "connection",
+    ],
 )
 def test_cr44_through_http_transport(isolated_plan, event):
     """Exercise the real SDK and ledger with a local, non-network HTTP transport."""
@@ -1025,6 +1039,12 @@ def test_cr44_through_http_transport(isolated_plan, event):
 
     def respond(request):
         requests.append(request)
+        if event.isdigit():
+            return httpx.Response(
+                int(event), json={"error": {"message": "private payload"}}
+            )
+        if event == "connection":
+            raise httpx.ConnectError("private payload", request=request)
         if event == "http_307":
             return httpx.Response(
                 307, headers={"Location": "https://example.invalid/retry"}
@@ -1102,6 +1122,17 @@ def test_cr44_through_http_transport(isolated_plan, event):
                 assert env.budget.committed_pln == Decimal("0.056000")
                 return
             assert row["phase"] == "dispatch_unknown"
+            assert row["failure"] == {
+                "400": "invalid_request",
+                "404": "resource_unavailable",
+                "401": "authentication_error",
+                "403": "permission_denied",
+                "429": "rate_or_quota_limit",
+                "500": "provider_server_error",
+                "timeout": "provider_timeout",
+                "connection": "connection_error",
+            }.get(event, "provider_error")
+            assert "private payload" not in json.dumps(state)
             assert row["estimated_cost_pln"] is None
             assert env.budget.availability()[1] is True
             with pytest.raises(ValueError, match="Unresolved"):

@@ -227,6 +227,7 @@ class ExternalMethodologyService:
         try:
             result = OpenAIProvider.assess_with_usage(self._provider, envelope)
         except OpenAIProviderError as exc:
+            trace.failure = exc.category
             if exc.invalid_schema:
                 trace.schema_valid = False
                 trace.failure = "invalid_schema"
