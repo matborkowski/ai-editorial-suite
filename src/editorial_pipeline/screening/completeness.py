@@ -3,6 +3,7 @@ import re
 from src.editorial_pipeline.screening_models import (
     AssessmentCategory,
     AssessmentStatus,
+    BlockType,
     CategoryAssessment,
     Evidence,
     EvidenceStatus,
@@ -12,6 +13,7 @@ from src.editorial_pipeline.screening_models import (
     Severity,
 )
 from src.ingestion.docx_parser_v2 import (
+    TABLE_CELL_SEPARATOR,
     normalize_heading,
     recognize_section,
 )
@@ -57,6 +59,26 @@ def find_matching_sections(
     )
 
     return [candidate for candidate in candidates if candidate in available_sections]
+
+
+def _structure_only_sections(manuscript: ManuscriptData) -> set[str]:
+    """Keep structural blocks as evidence without counting them as body text."""
+    represented: set[str] = set()
+    populated: set[str] = set()
+    for block in manuscript.text_blocks:
+        section = block.section
+        if section is None or section in populated:
+            continue
+        represented.add(section)
+        if block.block_type == BlockType.HEADING:
+            continue
+        text = block.text
+        if block.block_type == BlockType.TABLE:
+            text = text.replace(TABLE_CELL_SEPARATOR, "")
+        if text.strip():
+            populated.add(section)
+    # Sections without assigned blocks retain the section-text check.
+    return represented - populated
 
 
 def collect_section_evidence(
@@ -218,6 +240,7 @@ def check_completeness(
         )
     )
 
+    structure_only = _structure_only_sections(manuscript)
     for section in required_sections:
         matches = find_matching_sections(
             section,
@@ -242,7 +265,10 @@ def check_completeness(
 
             continue
 
-        if not any(manuscript.sections[name].strip() for name in matches):
+        if not any(
+            name not in structure_only and manuscript.sections[name].strip()
+            for name in matches
+        ):
             evidence = [
                 item
                 for name in matches

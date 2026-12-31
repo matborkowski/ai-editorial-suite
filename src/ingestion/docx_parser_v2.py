@@ -338,6 +338,9 @@ def _paragraph_text(paragraph: Paragraph) -> str:
     return _SYMBOL_RANGE.sub(r"\g<1>-", marked).replace(_SYMBOL_MARK, "")
 
 
+TABLE_CELL_SEPARATOR = " | "
+
+
 def extract_table_text(table: Table) -> str:
 
     rows = []
@@ -345,7 +348,7 @@ def extract_table_text(table: Table) -> str:
     for row in table.rows:
         cells = [cell.text.strip().replace("\n", " ") for cell in row.cells]
 
-        rows.append(" | ".join(cells))
+        rows.append(TABLE_CELL_SEPARATOR.join(cells))
 
     return "\n".join(rows)
 

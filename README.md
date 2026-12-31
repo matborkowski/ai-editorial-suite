@@ -58,6 +58,12 @@ Choose either a built-in profile or a custom `--config` file. Record the
 selected configuration separately when comparing aggregate CLI summaries.
 The narrative profile does not assess systematic review reporting. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
 
+Since engine 0.2.3, `COMP-007` flags a required section when its only
+extracted blocks are headings or empty tables. A nonblank paragraph or
+table cell counts as content, including a cell containing zero. The check
+preserves the original evidence and does not assess scientific adequacy.
+An unidentified required section still triggers `COMP-006`.
+
 Journal profiles are immutable after validation, reject unknown fields, and require actual JSON booleans and integer limits. Policy evaluation revalidates the request and profile before authorizing ingestion. Validation does not establish that the profile or its declared permissions are organization-approved.
 
 ## Run
