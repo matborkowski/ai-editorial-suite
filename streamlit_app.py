@@ -50,6 +50,19 @@ def show_summary(summary, severity_counts=None):
     )
 
 
+def select_profile():
+    labels = {
+        "Research article": "research_article",
+        "Narrative review": "narrative_review",
+    }
+    label = st.sidebar.selectbox("Manuscript type", list(labels))
+    if label == "Narrative review":
+        st.sidebar.caption(
+            "Methods, Results and Discussion are optional for this profile."
+        )
+    return labels[label]
+
+
 def show_builtin():
     st.info(
         "Detailed review uses only freshly generated, built-in synthetic documents."
@@ -57,11 +70,12 @@ def show_builtin():
     case = st.sidebar.selectbox(
         "Benchmark manuscript", [item.filename for item in CASES]
     )
+    profile = select_profile()
     if not st.sidebar.button("Run detailed screening", type="primary", width="stretch"):
         return
     try:
         with st.spinner("Screening manuscript..."):
-            result = screen_builtin_case(case)
+            result = screen_builtin_case(case, profile=profile)
     except Exception:
         st.error("Built-in screening failed.")
         return
@@ -223,6 +237,7 @@ def main():
     st.sidebar.warning(
         "Synthetic DOCX only. Never upload real or confidential manuscripts."
     )
+    profile = select_profile()
     confirmed = st.sidebar.checkbox(
         "I confirm that this document is entirely synthetic."
     )
@@ -242,7 +257,9 @@ def main():
 
     try:
         with st.spinner("Screening manuscript..."):
-            summary = screen_synthetic_upload(uploaded.getvalue(), confirmed=confirmed)
+            summary = screen_synthetic_upload(
+                uploaded.getvalue(), confirmed=confirmed, profile=profile
+            )
     except Exception:
         st.error(
             "Screening failed. Check that the input is a supported synthetic DOCX."

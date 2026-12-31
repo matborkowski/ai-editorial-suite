@@ -4,20 +4,20 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from examples.generate_benchmark import CASES, build_manuscript
-from src.editorial_pipeline.journal_config import load_journal_config
+from src.editorial_pipeline.journal_config import PROFILE_PATHS, load_journal_config
 from src.editorial_pipeline.privacy_models import ProcessingRequest
 from src.editorial_pipeline.privacy_policy import require_authorization
 from src.editorial_pipeline.screening_pipeline import ScreeningPipeline
 from src.editorial_pipeline.secure_pipeline import PipelineStatus
 
 
-def screen_builtin_case(case_name: str):
+def screen_builtin_case(case_name: str, *, profile: str = "research_article"):
     """Select a trusted fixture by name; never accept uploaded bytes or paths."""
     case = next((item for item in CASES if item.filename == case_name), None)
     if case is None:
         raise ValueError("Unknown synthetic benchmark case.")
 
-    config = load_journal_config()
+    config = load_journal_config(PROFILE_PATHS[profile])
     request = ProcessingRequest(classification="synthetic", mode="demo")
     require_authorization(request, config)
 

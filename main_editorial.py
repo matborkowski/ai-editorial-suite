@@ -5,7 +5,7 @@ import json
 from collections import Counter
 
 from src.editorial_pipeline.journal_config import (
-    DEFAULT_CONFIG_PATH,
+    PROFILE_PATHS,
     load_journal_config,
 )
 from src.editorial_pipeline.privacy_models import (
@@ -74,7 +74,11 @@ def main(argv=None):
         description="AI Editorial Suite — deterministic demo"
     )
     parser.add_argument("--path", required=True)
-    parser.add_argument("--config", default=str(DEFAULT_CONFIG_PATH))
+    profiles = parser.add_mutually_exclusive_group()
+    profiles.add_argument("--config")
+    profiles.add_argument(
+        "--profile", choices=tuple(PROFILE_PATHS), default="research_article"
+    )
     parser.add_argument(
         "--classification",
         choices=["unknown", "synthetic", "public", "confidential"],
@@ -98,7 +102,9 @@ def main(argv=None):
             "--diagnostics requires explicitly authorized public or synthetic input"
         )
     try:
-        config = load_journal_config(args.config)
+        config = load_journal_config(
+            args.config if args.config is not None else PROFILE_PATHS[args.profile]
+        )
         request = ProcessingRequest(
             classification=DataClassification(args.classification),
             mode=ProcessingMode.DEMO,

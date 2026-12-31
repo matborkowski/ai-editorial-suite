@@ -302,3 +302,15 @@ def test_missing_information_then_no_issues():
     assert [e.label for e in app.expander] == ["Assessment provenance"]
     assert any(t.value == "Reported source coverage: 2 / 2 blocks" for t in app.text)
     assert any(t.value == "Pipeline status: COMPLETED" for t in app.text)
+
+
+def test_profile_switch_clears_deterministic_results():
+    app = AppTest.from_file(APP_PATH, default_timeout=10).run()
+    app.sidebar.radio[0].set_value("Built-in detailed review").run()
+    app.button[0].click().run()
+    assert app.metric
+    assert app.sidebar.selectbox[1].value == "Research article"
+    app.sidebar.selectbox[1].select("Narrative review").run()
+    assert_results_cleared(app)
+    app.button[0].click().run()
+    assert app.metric and not app.exception

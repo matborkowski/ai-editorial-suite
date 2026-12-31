@@ -48,7 +48,15 @@ At `4b5de0f`, local Windows checks on Python 3.14.10 passed 1,117 regression tes
 
 ## Journal profile
 
-The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and synthetic demonstration load the same validated profile. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
+The MVP uses one fictional demonstration journal, **Synthetic Journal of Analytical Science**, configured in `src/editorial_pipeline/config/journal_config.json`. The CLI and deterministic Streamlit modes default to the research article profile.
+Select **Narrative review** in the sidebar or pass `--profile narrative_review`
+to use `src/editorial_pipeline/config/narrative_review.json`. Both require
+Introduction, Conclusion, Funding and Conflicts of interest. Only research
+articles require Methods, Results and Discussion. An unheaded opening can
+still trigger an introduction warning. Other checks remain identical.
+Choose either a built-in profile or a custom `--config` file. Record the
+selected configuration separately when comparing aggregate CLI summaries.
+The narrative profile does not assess systematic review reporting. Its scope and author requirements are illustrative, not those of a real journal. The engine remains journal-independent; scope metadata is reserved for future scientific assessment.
 
 Journal profiles are immutable after validation, reject unknown fields, and require actual JSON booleans and integer limits. Policy evaluation revalidates the request and profile before authorizing ingestion. Validation does not establish that the profile or its declared permissions are organization-approved.
 
