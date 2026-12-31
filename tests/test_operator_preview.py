@@ -811,7 +811,9 @@ def test_recover_decision_cli(incident, monkeypatch, capsys):
     monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
 
     def invoke_cli(argv):
-        monkeypatch.setattr(reconcile.getpass, "getpass", Mock(side_effect=[pin, owner]))
+        monkeypatch.setattr(
+            reconcile.getpass, "getpass", Mock(side_effect=[pin, owner])
+        )
         return reconcile.main(argv)
 
     argv = [
