@@ -24,6 +24,10 @@ class InvalidLocalCredential(ValueError):
     """Malformed local input before opening any provider or reserving funds."""
 
 
+class ModelAccessFailure(Exception):
+    pass
+
+
 def _execute(args):
     if any(name in os.environ for name in ("CI", "GITHUB_ACTIONS", "OPENAI_LOG")):
         raise ValueError("Live benchmark prohibited in this environment")
@@ -45,17 +49,22 @@ def _execute(args):
         or args.max_calls > report["pending_calls"]
     ):
         raise ValueError("Batch approval or preflight mismatch")
-    # Persist a non-reserving receipt before opening the client. A receipt is not
-    # evidence of authorization, dispatch or successful billing reconciliation.
-    operator_preview._write_report(
-        args,
-        {
-            **report,
-            "approved_start_completed_calls": args.expected_completed,
-            "approved_batch_max_calls": args.max_calls,
-        },
-    )
     with operator_preview._provider() as provider:
+        try:
+            provider.check_model_access()
+        except Exception:
+            raise ModelAccessFailure from None
+        # Persist a non-reserving receipt before generation. A receipt is not
+        # evidence of authorization, dispatch or successful billing reconciliation.
+        operator_preview._write_report(
+            args,
+            {
+                **report,
+                "model_list_verified": True,
+                "approved_start_completed_calls": args.expected_completed,
+                "approved_batch_max_calls": args.max_calls,
+            },
+        )
         registry = ProviderRegistry(
             approvals=(
                 ProviderApproval(
@@ -97,6 +106,12 @@ def main(argv: list[str] | None = None) -> int:
     args = operator_preview._arguments(argv, live=True)
     try:
         summary = _execute(args)
+    except ModelAccessFailure:
+        print(
+            "Model list check failed. No generation or reservation attempted.",
+            file=sys.stderr,
+        )
+        return 2
     except InvalidLocalCredential:
         print("Invalid local API key format. No dispatch attempted.", file=sys.stderr)
         return 2

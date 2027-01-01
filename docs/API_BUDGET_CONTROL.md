@@ -230,3 +230,18 @@ the original incident identity privately. No automatic exception applies.
 Only the matching dispatch block is lifted. The old plan remains prohibited.
 If later billing evidence conflicts, stop and review before any further use.
 All other incidents retain the ordinary evidence and escalation requirements.
+
+### M27-03B supplementary decisions
+
+For subsequent stopped synthetic DEV plans the owner may separately
+authorize retention of one unresolved final dispatch per plan under the
+same 0.500280 PLN conditions. Each decision requires its own verified
+archive, exact attempt mapping, review of the remaining exposure and
+explicit digest approval. No blanket approval or automatic settlement.
+The receipt must cover the failed attempt. All earlier completed runs of
+that plan must match settled ledger entries. Other pending charges block
+retention. The first subsequent write upgrades the singleton table in the
+same transaction and preserves every prior field, assigning repetition 1
+to the original entry. Keep the original backup. Never run older clients
+against the upgraded ledger. All retained amounts remain committed, all
+associated plans stay stopped and provider charges remain unknown.

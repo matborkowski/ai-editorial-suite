@@ -322,33 +322,44 @@ class BudgetController:
         return total
 
     @staticmethod
-    def _retained_id(connection):
-        """One reviewed unknown charge. The original amount still counts in full."""
+    def retained_attempts(connection):
+        """Map reviewed reservations to stopped plans. Validate every stored row."""
         if not connection.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='budget_retentions'"
         ).fetchone():
-            return None
-        rows = connection.execute("""
-            SELECT r.reservation_id FROM budget_retentions r
+            return {}
+        columns = {
+            row[1] for row in connection.execute("PRAGMA table_info(budget_retentions)")
+        }
+        repetition = "r.repetition" if "repetition" in columns else "1"
+        rows = connection.execute(f"""
+            SELECT r.reservation_id, r.plan_pin FROM budget_retentions r
             JOIN benchmark_attempts a USING(reservation_id)
             JOIN budget_entries b USING(reservation_id)
-            WHERE r.id=1 AND a.plan_pin=r.plan_pin AND a.case_id=r.case_id
-            AND a.repetition=1 AND b.status='uncertain' AND b.dispatch_started=1
+            WHERE a.plan_pin=r.plan_pin AND a.case_id=r.case_id AND a.repetition={repetition} AND a.repetition>=1
+            AND b.status='uncertain' AND b.dispatch_started=1
             AND b.actual_pln IS NULL AND b.reserved_pln=r.retained_pln
             AND r.retained_pln='0.500280' AND length(r.decision_sha256)=64
             AND length(r.ledger_sha256)=64 AND length(r.owner_sha256)=64
         """).fetchall()
-        if len(rows) != 1:
+        count = connection.execute("SELECT COUNT(*) FROM budget_retentions").fetchone()[
+            0
+        ]
+        if (
+            not rows
+            or len(dict(rows)) != count
+            or len({pin for _, pin in rows}) != count
+        ):
             raise BudgetError("Invalid retention record")
-        return rows[0][0]
+        return dict(rows)
 
     def _requires_reconciliation(self, connection) -> bool:
-        retained = self._retained_id(connection)
+        retained = self.retained_attempts(connection)
         rows = connection.execute(
             "SELECT reserved_pln, actual_pln, status, dispatch_started, reservation_id FROM budget_entries"
         )
         return any(
-            (status == "uncertain" and rid != retained)
+            (status == "uncertain" and rid not in retained)
             or (status == "reserved" and started == 1)
             or (
                 status == "settled"
@@ -388,11 +399,7 @@ class BudgetController:
                     raise BudgetError("Budget ledger requires reconciliation")
                 if (
                     attempt is not None
-                    and self._retained_id(connection) is not None
-                    and connection.execute(
-                        "SELECT 1 FROM budget_retentions WHERE plan_pin=?",
-                        (attempt[0],),
-                    ).fetchone()
+                    and attempt[0] in self.retained_attempts(connection).values()
                 ):
                     raise BudgetError("Retained plan cannot resume")
                 committed = self._committed_total(connection)
@@ -579,7 +586,7 @@ class BudgetController:
         ) or not isinstance(retain_full, bool):
             raise BudgetError("Invalid reconciliation inputs")
         if retain_full:
-            if actual_pln is not None or repetition != 1:
+            if actual_pln is not None or type(repetition) is not int or repetition < 1:
                 raise BudgetError("Invalid retention")
         elif not isinstance(actual_pln, str) or not re.fullmatch(
             r"(?:0|[1-9][0-9]{0,8})[.][0-9]{6}", actual_pln
@@ -601,34 +608,44 @@ class BudgetController:
             if row is None:
                 raise BudgetError("No matching uncertain attempt")
             self._committed_total(con)
-            retained = self._retained_id(con)
-            if retained == reservation_id:
+            retained = self.retained_attempts(con)
+            if reservation_id in retained or plan_pin in retained.values():
                 raise BudgetError("Reservation already retained")
             if retain_full:
-                if (
-                    retained is not None
-                    or row[0] != "0.500280"
-                    or con.execute(
-                        "SELECT COUNT(*) FROM benchmark_attempts"
-                    ).fetchone()[0]
-                    != 1
-                    or con.execute(
-                        "SELECT COUNT(*) FROM budget_entries WHERE status!='settled'"
-                    ).fetchone()[0]
-                    != 1
-                ):
-                    raise BudgetError("Not the initial development incident")
-                con.execute("""CREATE TABLE budget_retentions (
-                    id INTEGER PRIMARY KEY CHECK(id=1),
-                    reservation_id TEXT NOT NULL UNIQUE REFERENCES budget_entries(reservation_id),
-                    plan_pin TEXT NOT NULL, case_id TEXT NOT NULL,
-                    retained_pln TEXT NOT NULL CHECK(retained_pln='0.500280'),
-                    ledger_sha256 TEXT NOT NULL, owner_sha256 TEXT NOT NULL,
-                    decision_sha256 TEXT NOT NULL, recorded_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+                pending = {
+                    v[0]
+                    for v in con.execute(
+                        "SELECT reservation_id FROM budget_entries WHERE status!='settled'"
+                    )
+                }
+                if row[0] != "0.500280" or pending - set(retained) != {reservation_id}:
+                    raise BudgetError("Ambiguous development incident")
+                # The original singleton schema has CHECK(id=1). Preserve its
+                # entire row, including timestamp, in the same transaction.
+                if not retained or "repetition" not in {
+                    v[1] for v in con.execute("PRAGMA table_info(budget_retentions)")
+                }:
+                    if retained:
+                        con.execute(
+                            "ALTER TABLE budget_retentions RENAME TO budget_retentions_v1"
+                        )
+                    con.execute("""CREATE TABLE budget_retentions (
+                        id INTEGER PRIMARY KEY,
+                        reservation_id TEXT NOT NULL UNIQUE REFERENCES budget_entries(reservation_id),
+                        plan_pin TEXT NOT NULL UNIQUE, case_id TEXT NOT NULL,
+                        retained_pln TEXT NOT NULL CHECK(retained_pln='0.500280'),
+                        ledger_sha256 TEXT NOT NULL, owner_sha256 TEXT NOT NULL,
+                        decision_sha256 TEXT NOT NULL UNIQUE, recorded_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                        repetition INTEGER NOT NULL CHECK(repetition>=1))""")
+                    if retained:
+                        con.execute(
+                            "INSERT INTO budget_retentions SELECT *,1 FROM budget_retentions_v1"
+                        )
+                        con.execute("DROP TABLE budget_retentions_v1")
                 con.execute(
                     """INSERT INTO budget_retentions
-                    (id,reservation_id,plan_pin,case_id,retained_pln,ledger_sha256,owner_sha256,decision_sha256)
-                    VALUES (1,?,?,?,?,?,?,?)""",
+                    (reservation_id,plan_pin,case_id,retained_pln,ledger_sha256,owner_sha256,decision_sha256,repetition)
+                    VALUES (?,?,?,?,?,?,?,?)""",
                     (
                         reservation_id,
                         plan_pin,
@@ -637,11 +654,13 @@ class BudgetController:
                         ledger_sha256,
                         evidence_sha256,
                         decision_sha256,
+                        repetition,
                     ),
                 )
-                if self._retained_id(
-                    con
-                ) != reservation_id or self._requires_reconciliation(con):
+                if self.retained_attempts(con) != {
+                    **retained,
+                    reservation_id: plan_pin,
+                } or self._requires_reconciliation(con):
                     raise BudgetError("Retention verification failed")
                 return
             con.execute("""CREATE TABLE IF NOT EXISTS budget_reconciliations (

@@ -1,4 +1,4 @@
-"""Offline initial development incident. No API, no checkpoint repair or retry."""
+"""Offline stopped development incident. No API, no checkpoint repair or retry."""
 
 import argparse
 import getpass
@@ -64,7 +64,17 @@ def inspect(args, pin, owner_digest):
         and envelope["identity"] == identity
         and identity["split"] == "development"
         and identity["checkpoint_sha256"] == freeze.digest(str(checkpoint).encode())
-        and envelope["approved_start_completed_calls"] == 0
+        and type(envelope["approved_start_completed_calls"]) is int
+        and type(envelope["approved_batch_max_calls"]) is int
+        and envelope["completed_calls"] == envelope["approved_start_completed_calls"]
+        and envelope["approved_start_completed_calls"]
+        + envelope["approved_batch_max_calls"]
+        <= identity["total_calls"]
+        and 0
+        <= envelope["approved_start_completed_calls"]
+        < len(state["records"])
+        <= envelope["approved_start_completed_calls"]
+        + envelope["approved_batch_max_calls"]
         and envelope["approved_batch_max_calls"] > 0
     )
     budget = identity["experiment_settings"]["budget"]
@@ -74,14 +84,21 @@ def inspect(args, pin, owner_digest):
         == record["ledger_path_sha256"]
         == freeze.digest(str(ledger).encode())
     )
-    (row,) = state["records"]
+    *completed, row = state["records"]
+    require(
+        all(
+            v["status"] == "completed" and v["estimated_cost_pln"] is not None
+            for v in completed
+        )
+    )
     require(
         state["run_status"] == "stopped"
         and row["status"] == "unresolved"
         and row["phase"] == "dispatch_unknown"
         and row["failure"] == state["stop_reason"]
         and row["estimated_cost_pln"] is None
-        and row["run"] == 1
+        and type(row["run"]) is int
+        and 1 <= row["run"] <= identity["repeats"]
     )
     key = (pin, row["case_id"], row["run"], row["reservation_id"])
     with closing(sqlite3.connect(":memory:")) as db:
@@ -94,15 +111,34 @@ def inspect(args, pin, owner_digest):
             and db.execute("SELECT id,ledger_id FROM budget_identity").fetchall()
             == [(1, record["ledger_id"])]
         )
-        require(
-            db.execute(
-                "SELECT plan_pin,case_id,repetition,reservation_id FROM benchmark_attempts"
-            ).fetchall()
-            == [key]
-        )
-        (entry,) = db.execute(
-            "SELECT reservation_id,status,dispatch_started,actual_pln,reserved_pln FROM budget_entries WHERE status!='settled'"
+        retained = BudgetController.retained_attempts(db)
+        require(pin not in retained.values())
+        attempts = db.execute(
+            """SELECT a.case_id,a.repetition,a.reservation_id,b.status,b.actual_pln,b.dispatch_started
+            FROM benchmark_attempts a JOIN budget_entries b USING(reservation_id)
+            WHERE a.plan_pin=?""",
+            (pin,),
         ).fetchall()
+        expected = {
+            (
+                v["case_id"],
+                v["run"],
+                v["reservation_id"],
+                "settled",
+                v["estimated_cost_pln"],
+                1,
+            )
+            for v in completed
+        }
+        expected.add((key[1], key[2], key[3], "uncertain", None, 1))
+        require(len(expected) == len(state["records"]) and set(attempts) == expected)
+        (entry,) = [
+            v
+            for v in db.execute(
+                "SELECT reservation_id,status,dispatch_started,actual_pln,reserved_pln FROM budget_entries WHERE status!='settled'"
+            )
+            if v[0] not in retained
+        ]
         require(entry[:4] == (key[3], "uncertain", 1, None))
     return raw, key, entry[4], record["ledger_id"]
 
@@ -130,12 +166,12 @@ def run(args, pin, owner_digest):
         require(inspect(args, pin, owner_digest)[0] == raw)
     for name, value in raw.items():
         require(file(archive / name).read_bytes() == value)
-    print("Verified first unresolved attempt. Reserved PLN:", reserved)
+    print("Verified unresolved attempt. Reserved PLN:", reserved)
     if not args.evidence and not retain:
         print("Private backup verified. No settlement. No API calls.")
         return
     if retain:
-        require(reserved == "0.500280" and key[2] == 1)
+        require(reserved == "0.500280")
         decision = {
             "before": hashes,
             "owner_record": owner_digest,
@@ -216,7 +252,7 @@ def main(argv=None):
     parser.add_argument(
         "--retain-full",
         action="store_true",
-        help="M27-03 only: keep full reservation, provider cost unknown",
+        help="M27-03B reviewed DEV incidents only: keep full reservation, provider cost unknown",
     )
     parser.add_argument("--actual-pln")
     parser.add_argument("--approve")

@@ -197,6 +197,13 @@ class OpenAIProvider(LLMProvider):
         if self._owns_client:
             self._client.close()
 
+    def check_model_access(self) -> None:
+        """One metadata GET on the live client. Does not verify Responses write access."""
+        if not self._owns_client or not any(
+            item.id == self.model_id for item in self._client.models.list().data
+        ):
+            raise OpenAIProviderError("Model not listed")
+
     def assess_methodology(
         self,
         request: MethodologyRequest,

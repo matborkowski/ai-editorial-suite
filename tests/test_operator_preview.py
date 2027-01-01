@@ -498,12 +498,17 @@ def mock_live_sdk(monkeypatch):
         )
     )
 
+    parse.list_models = Mock(
+        return_value=SimpleNamespace(data=[SimpleNamespace(id="gpt-6.2-sol")])
+    )
+
     class SDK:
         def __init__(self, *, timeout, max_retries, base_url, http_client):
             self.timeout = timeout
             self.max_retries = max_retries
             self.base_url = base_url
             self._client = http_client
+            self.models = SimpleNamespace(list=parse.list_models)
             self.responses = SimpleNamespace(parse=parse)
             install_raw_response(self.responses)
             clients.append(self)
@@ -521,6 +526,7 @@ def test_live_batch_resume_and_replay(approved_batch, mock_live_sdk, capsys, tmp
     parse, clients = mock_live_sdk
     assert invoke_live(approved_batch) == 0
     receipt = json.loads(approved_batch["output"].read_text())
+    assert receipt["model_list_verified"] is True
     assert receipt["api_calls"] == 0  # Receipt is a pre-dispatch snapshot.
     assert receipt["approved_batch_max_calls"] == 1
     assert receipt["approved_start_completed_calls"] == 0
@@ -966,3 +972,118 @@ def test_m27_changed_checkpoint_after_proposal(incident, capsys):
         reconcile.run(*incident)
     assert a.ledger.read_bytes() == before
     assert not (a.archive / "owner-decision.json").exists()
+
+
+@pytest.mark.parametrize("reason", ["missing", "denied"])
+def test_access_failure_before_reservation(
+    approved_batch, mock_live_sdk, capsys, reason
+):
+    parse, clients = mock_live_sdk
+    parse.list_models.return_value = SimpleNamespace(data=[])
+    if reason == "denied":
+        parse.list_models.side_effect = RuntimeError("sensitive provider message")
+    before = approved_batch["ledger"].read_bytes()
+    assert invoke_live(approved_batch) == 2
+    parse.list_models.assert_called_once_with()
+    parse.assert_not_called()
+    assert clients[0]._client.is_closed
+    assert approved_batch["ledger"].read_bytes() == before
+    assert not approved_batch["output"].exists()
+    assert not approved_batch["checkpoint"].exists()
+    err = capsys.readouterr().err
+    assert "Model list check failed" in err and "sensitive" not in err
+
+
+@pytest.mark.parametrize("prefix", [0, 1])
+def test_review_second_incident(
+    incident, approved_batch, mock_live_sdk, capsys, tmp_path, prefix
+):
+    import sqlite3
+    from contextlib import closing
+
+    from scientific_benchmark import reconcile
+    from src.editorial_pipeline.screening.budget_controller import BudgetError
+
+    a, old_pin, owner = incident
+    budget = BudgetController.open_existing(a.ledger, operator_preview.BUDGET)
+    reconcile.run(*incident)
+    a.retain_full = True
+    reconcile.run(*incident)
+    a.approve = capsys.readouterr().out.split()[-1]
+    reconcile.run(*incident)
+    with closing(sqlite3.connect(a.ledger)) as db, db:
+        # Simulate the original singleton constraint on the prior decision.
+        db.execute("ALTER TABLE budget_retentions RENAME TO temp_rows")
+        db.execute("""CREATE TABLE budget_retentions (
+            id INTEGER PRIMARY KEY CHECK(id=1),
+            reservation_id TEXT NOT NULL UNIQUE REFERENCES budget_entries(reservation_id),
+            plan_pin TEXT NOT NULL, case_id TEXT NOT NULL,
+            retained_pln TEXT NOT NULL CHECK(retained_pln='0.500280'),
+            ledger_sha256 TEXT NOT NULL, owner_sha256 TEXT NOT NULL,
+            decision_sha256 TEXT NOT NULL, recorded_utc TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP)""")
+        db.execute(
+            "INSERT INTO budget_retentions SELECT id,reservation_id,plan_pin,case_id,retained_pln,ledger_sha256,owner_sha256,decision_sha256,recorded_utc FROM temp_rows"
+        )
+        db.execute("DROP TABLE temp_rows")
+        prior = db.execute("SELECT * FROM budget_retentions").fetchall()
+    options = {
+        k: v
+        for k, v in approved_batch.items()
+        if k not in ("approved-pin", "expected-completed", "max-calls")
+    }
+    options.update(
+        checkpoint=tmp_path / "next.json", output=tmp_path / "next-preview.json"
+    )
+    assert invoke(options) == 0
+    pin = json.loads(options["output"].read_bytes())["pin"]
+    assert pin != old_pin
+    options.update(
+        {
+            "approved-pin": pin,
+            "expected-completed": 0,
+            "max-calls": 2,
+            "output": tmp_path / "next-receipt.json",
+        }
+    )
+    parse = mock_live_sdk[0]
+    parse.side_effect = [parse.return_value] * prefix + [RuntimeError("private")]
+    assert invoke_live(options) == 3
+    remaining, blocked = budget.availability()
+    assert blocked
+    b = SimpleNamespace(**vars(a))
+    b.checkpoint, b.receipt, b.archive = (
+        options["checkpoint"],
+        options["output"],
+        tmp_path / "next-archive",
+    )
+    b.retain_full = False
+    b.approve = None
+    reconcile.run(b, pin, owner)
+    b.retain_full = True
+    reconcile.run(b, pin, owner)
+    digest = capsys.readouterr().out.split()[-1]
+    b.approve = a.approve
+    with pytest.raises(ValueError):
+        reconcile.run(b, pin, owner)
+    assert budget.availability() == (remaining, True)
+    b.approve = digest
+    reconcile.run(b, pin, owner)
+    assert budget.availability() == (remaining, False)
+    with closing(sqlite3.connect(a.ledger)) as db:
+        assert (
+            db.execute(
+                "SELECT id,reservation_id,plan_pin,case_id,retained_pln,ledger_sha256,owner_sha256,decision_sha256,recorded_utc FROM budget_retentions WHERE id=1"
+            ).fetchall()
+            == prior
+        )
+        assert db.execute(
+            "SELECT plan_pin,decision_sha256 FROM budget_retentions WHERE id=2"
+        ).fetchall() == [(pin, digest)]
+        assert db.execute(
+            "SELECT COUNT(*) FROM budget_entries WHERE status='uncertain' AND actual_pln IS NULL"
+        ).fetchone() == (2,)
+    for stopped in (old_pin, pin):
+        with pytest.raises(BudgetError, match="cannot resume"):
+            budget.reserve(input_tokens=100, attempt=(stopped, "other", 1))
+    with pytest.raises(ValueError):
+        reconcile.run(b, pin, owner)

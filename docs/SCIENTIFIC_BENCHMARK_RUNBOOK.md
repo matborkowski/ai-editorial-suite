@@ -182,11 +182,11 @@ Record decisions privately. Stop on any unmet gate.
    in this runbook are historical illustrations and must not be used
    for this plan.
 4. Create a fresh offline preview with a distinct private checkpoint and
-   output, 20 synthetic development cases, three repeats, `--total-calls 60`
-   and `--max-pln 30.016800`. Preserve the exact decimal string. Verify
+   output, 19 retained synthetic development cases, three repeats, `--total-calls 57`
+   and `--max-pln 28.515960`. Preserve the exact decimal string. Verify
    the reviewed model, settings, account access, pricing, available funds,
    shared ledger, plan identity and independently retained plan pin.
-   Initially require 60 planned and pending, zero completed, budget ready,
+   Initially require 57 planned and pending, zero completed, budget ready,
    no reconciliation and zero API calls. Stop and reassess on price drift.
 5. Obtain fresh explicit owner approval for the specific plan pin, model,
    split, cumulative ceiling, starting count and batch exposure. The first
@@ -201,7 +201,7 @@ Record decisions privately. Stop on any unmet gate.
    discrepancy follow the [incident procedure](#incident-procedure).
    Review both outputs, source references, usage, cache accounting,
    actual charges, checkpoint guard and ledger before continuing.
-   Keep the same pin and checkpoint. The remaining 58 calls need new
+   Keep the same pin and checkpoint. The remaining 55 calls need new
    explicit batch approval and verified progress. Never replay the pilot.
 7. Keep test locked until development is complete and reviewed. Freeze
    final settings and scoring rules, then require a separate test plan,
@@ -235,11 +235,14 @@ reviewed preview, not its manifest pin. Never derive a replacement from the
 launcher or a changed plan. `--expected-completed` and `--max-calls` are
 explicitly approved batch limits. The launcher rejects CI/SDK logging,
 rechecks the original plan, verified progress and budget using the inert
-preview, and creates a new private pre-dispatch receipt exclusively. Its
-`api_calls=0` describes only that snapshot. The receipt adds the approved
-starting count and batch limit. It does not record post-dispatch costs.
-Only then does the adapter create its isolated client with no retries,
-redirects or environment proxies. The exact registry pair authorizes
+preview, then checks the model list once on the same isolated client
+(no retries, redirects or environment proxies). Require List models Read
+and Responses Write. The metadata GET checks visibility only. Exit 2 on
+a failed check leaves no new receipt, generation or reservation. Never
+automatically retry. A successful check precedes exclusive receipt creation.
+The receipt records model_list_verified, starting count and batch limit.
+Its api_calls=0 refers to the offline snapshot, excluding the metadata GET.
+It is not proof of dispatch or billing. The exact registry pair authorizes
 synthetic input only. The runner rechecks the approved plan and starting
 progress under the checkpoint lock, and the service reserves and settles
 costs in the shared ledger. There is no unattended batch loop or retry.
@@ -365,3 +368,13 @@ Keep all credentials out of the process. Do not supply --actual-pln or
 
 The original plan stays stopped. Before any new execution, repeat the
 recovery review and freeze on the final revision with separate authorization.
+
+### Subsequent development incidents (M27-03B)
+
+Follow the three offline steps above for each new incident. Use the same
+shared ledger, original owner record and the affected plan's own PIN,
+checkpoint and last batch receipt. Choose a new private archive per
+incident. Never overwrite a previous backup. Inspect the proposal before
+approving its digest. Verify all earlier decisions and the new entry by
+reservation ID, plan, case and repetition. Keep the original data and
+compare committed totals before and after. No TEST or retry is authorized.
