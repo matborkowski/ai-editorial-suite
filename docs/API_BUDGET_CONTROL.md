@@ -214,3 +214,19 @@ Overruns still block dispatch. The original checkpoint remains stopped
 and unscorable even after a confirmed zero charge. The zero-attempt
 re-enrollment gate cannot be reused. Any future experiment requires a
 separate recovery review, new clean revision, freeze, plan and approval.
+
+### M27-03 owner exception for the first stopped development attempt
+
+The owner approved a separate internal disposition on 2027-01-01. Only for
+this incident, the owner may accept residual billing risk and retain the
+entire 0.500280 PLN reservation indefinitely without provider confirmation.
+The amount is already included in committed funds. Never count it twice.
+The provider cost remains unknown and could exceed the reservation.
+Keep the original uncertain row, null actual cost and checkpoint unchanged.
+The single budget_retentions row identifies the attempt, amount, UTC time
+and digests of the pre-change ledger, owner record and exact decision.
+The CLI checks the stopped development artifacts and the owner must verify
+the original incident identity privately. No automatic exception applies.
+Only the matching dispatch block is lifted. The old plan remains prohibited.
+If later billing evidence conflicts, stop and review before any further use.
+All other incidents retain the ordinary evidence and escalation requirements.

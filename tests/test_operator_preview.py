@@ -899,3 +899,70 @@ def test_reconciliation_backup_rejects_git_archive(incident):
         reconcile.run(args, pin, digest)
     assert not args.archive.exists()
     assert args.ledger.read_bytes() == before
+
+
+def test_m27_full_retention(incident, capsys):
+    import sqlite3
+    from contextlib import closing
+
+    from scientific_benchmark import reconcile
+    from src.editorial_pipeline.screening.budget_controller import BudgetError
+
+    a, pin, owner = incident
+    budget = BudgetController.open_existing(a.ledger, operator_preview.BUDGET)
+    before, blocked = budget.availability()
+    assert blocked
+    original = a.checkpoint.read_bytes()
+    reconcile.run(*incident)
+    a.retain_full = True
+    a.actual_pln = "0.000000"
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    a.actual_pln = None
+    a.evidence = a.owner
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    a.evidence = None
+    reconcile.run(*incident)
+    digest = capsys.readouterr().out.split()[-1]
+    assert len(digest) == 64 and budget.availability() == (before, True)
+    a.approve = "0" * 64
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    a.approve = digest
+    reconcile.run(*incident)
+    assert a.checkpoint.read_bytes() == original
+    assert budget.availability() == (before, False)
+    with closing(sqlite3.connect(a.ledger)) as db:
+        assert db.execute(
+            "SELECT retained_pln,decision_sha256,owner_sha256 FROM budget_retentions"
+        ).fetchall() == [("0.500280", digest, owner)]
+        assert db.execute(
+            "SELECT status,actual_pln FROM budget_entries"
+        ).fetchall() == [("uncertain", None)]
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    with pytest.raises(BudgetError, match="cannot resume"):
+        budget.reserve(input_tokens=100, attempt=(pin, "other", 1))
+    second = budget.reserve(input_tokens=100, attempt=("f" * 64, "other", 1))
+    budget.begin_dispatch(second)
+    budget.mark_uncertain(second)
+    assert budget.availability()[1]
+    with pytest.raises(BudgetError):
+        budget.reserve(input_tokens=100)
+
+
+def test_m27_changed_checkpoint_after_proposal(incident, capsys):
+    from scientific_benchmark import reconcile
+
+    a, _, _ = incident
+    reconcile.run(*incident)
+    a.retain_full = True
+    reconcile.run(*incident)
+    a.approve = capsys.readouterr().out.split()[-1]
+    before = a.ledger.read_bytes()
+    a.checkpoint.write_bytes(a.checkpoint.read_bytes() + b" ")
+    with pytest.raises(ValueError):
+        reconcile.run(*incident)
+    assert a.ledger.read_bytes() == before
+    assert not (a.archive / "owner-decision.json").exists()

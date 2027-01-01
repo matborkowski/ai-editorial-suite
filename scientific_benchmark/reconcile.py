@@ -110,8 +110,10 @@ def inspect(args, pin, owner_digest):
 def run(args, pin, owner_digest):
     require(re.fullmatch("[0-9a-f]{64}", pin))
     recover = getattr(args, "recover_decision", False)
+    retain = getattr(args, "retain_full", False)
+    require(not retain or (args.actual_pln is None and args.evidence is None))
     if recover:
-        require(args.evidence and args.approve)
+        require((args.evidence or retain) and args.approve)
     raw, key, reserved, uid = inspect(args, pin, owner_digest)
     archive = args.archive
     _private_path(archive / "summary.json", optional=True)
@@ -119,7 +121,7 @@ def run(args, pin, owner_digest):
         not archive.is_symlink() and archive.resolve() != args.ledger.parent.resolve()
     )
     hashes = {k: freeze.digest(v) for k, v in raw.items()}
-    if not args.evidence:
+    if not args.evidence and not retain:
         require(not args.actual_pln and not args.approve)
         archive.mkdir(mode=0o700, exist_ok=False)
         for name, value in raw.items():
@@ -129,35 +131,53 @@ def run(args, pin, owner_digest):
     for name, value in raw.items():
         require(file(archive / name).read_bytes() == value)
     print("Verified first unresolved attempt. Reserved PLN:", reserved)
-    if not args.evidence:
+    if not args.evidence and not retain:
         print("Private backup verified. No settlement. No API calls.")
         return
-    require(
-        args.actual_pln
-        and re.fullmatch(r"(?:0|[1-9][0-9]{0,8})[.][0-9]{6}", args.actual_pln)
-    )
-    evidence = file(args.evidence)
-    require(
-        evidence
-        not in {
-            p.resolve()
-            for p in (args.owner, args.ledger, args.receipt, args.checkpoint)
+    if retain:
+        require(reserved == "0.500280" and key[2] == 1)
+        decision = {
+            "before": hashes,
+            "owner_record": owner_digest,
+            "actual_pln": None,
+            "attempt": key,
+            "action": "M27-03_retain_full_unknown_cost",
+            "retained_pln": reserved,
+            "api_authorized": False,
+            "resume": False,
         }
-        and evidence.parent != archive.resolve()
-    )
-    proof = evidence.read_bytes()
-    require(proof.strip() and proof not in raw.values())
-    decision = {
-        "before": hashes,
-        "provider_evidence": freeze.digest(proof),
-        "actual_pln": args.actual_pln,
-        "attempt": key,
-        "action": "financial_settlement_only",
-    }
+    else:
+        require(
+            args.actual_pln
+            and re.fullmatch(r"(?:0|[1-9][0-9]{0,8})[.][0-9]{6}", args.actual_pln)
+        )
+        evidence = file(args.evidence)
+        require(
+            evidence
+            not in {
+                p.resolve()
+                for p in (args.owner, args.ledger, args.receipt, args.checkpoint)
+            }
+            and evidence.parent != archive.resolve()
+        )
+        proof = evidence.read_bytes()
+        require(proof.strip() and proof not in raw.values())
+        decision = {
+            "before": hashes,
+            "provider_evidence": freeze.digest(proof),
+            "actual_pln": args.actual_pln,
+            "attempt": key,
+            "action": "financial_settlement_only",
+        }
     blob = json.dumps(decision, sort_keys=True).encode()
     digest = freeze.digest(blob)
     if not args.approve:
-        print("Proposed PLN:", args.actual_pln, "Private decision SHA-256:", digest)
+        print(
+            "Retain full PLN, provider cost unknown:" if retain else "Proposed PLN:",
+            reserved if retain else args.actual_pln,
+            "Private decision SHA-256:",
+            digest,
+        )
         return
     require(args.approve == digest and inspect(args, pin, owner_digest)[0] == raw)
     controller = BudgetController.open_existing(args.ledger, BUDGET)
@@ -176,17 +196,28 @@ def run(args, pin, owner_digest):
         repetition=key[2],
         reservation_id=key[3],
         ledger_sha256=hashes[args.ledger.name],
-        evidence_sha256=decision["provider_evidence"],
+        evidence_sha256=owner_digest if retain else decision["provider_evidence"],
+        retain_full=retain,
         decision_sha256=digest,
         actual_pln=args.actual_pln,
     )
+    if retain:
+        print(
+            "Full reservation retained. Provider cost unknown. Plan stopped. No API calls."
+        )
+        return
     print("Settlement recorded. Original plan remains stopped. No API calls.")
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     for name in ("ledger", "checkpoint", "receipt", "owner", "archive", "evidence"):
         parser.add_argument("--" + name, type=Path, required=name != "evidence")
+    parser.add_argument(
+        "--retain-full",
+        action="store_true",
+        help="M27-03 only: keep full reservation, provider cost unknown",
+    )
     parser.add_argument("--actual-pln")
     parser.add_argument("--approve")
     parser.add_argument("--recover-decision", action="store_true")

@@ -347,3 +347,21 @@ Never delete or replace the decision. Recovery makes no provider request.
 
 Never modify or resume the original checkpoint. Any missing guard, mismatched
 reservation, pending writer or unexplained state stops this workflow.
+
+### M27-03 full retention instead of a provider settlement
+
+Use the initial dispatch incident backup procedure above with the original
+plan PIN and owner digest. Confirm the attempt and amount privately.
+Use the same five path arguments and verified archive for both steps below.
+Keep all credentials out of the process. Do not supply --actual-pln or
+--evidence. The absence of billing data does not establish zero cost.
+
+1. Add `--retain-full` for the offline proposal. Verify the amount, preserve
+   the private decision digest independently and check the owner decision.
+2. After owner review, repeat with `--retain-full --approve DIGEST`.
+   Confirm the committed retention row matches the archived decision,
+   the balance is unchanged and actual cost remains null. On interruption
+   follow the original decision recovery rules. Never retry a dispatch.
+
+The original plan stays stopped. Before any new execution, repeat the
+recovery review and freeze on the final revision with separate authorization.
