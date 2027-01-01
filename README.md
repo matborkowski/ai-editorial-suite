@@ -144,7 +144,7 @@ The [preflight configuration](docs/API_PREFLIGHT_CONFIGURATION.md) records the h
 
 ## Scientific benchmark readiness
 
-The [scientific benchmark](scientific_benchmark/README.md) contains 20 development and 40 test excerpts. The offline integration tests cover a mocked provider, v3 checkpoint creation, human review records and evaluator v0.5. Adjudication can also read compatible v2 checkpoints. Evaluator v0.5 preserves the original assessment status and distinguishes inconclusive outcomes from clean negatives and technical failures.
+The [scientific benchmark](scientific_benchmark/README.md) contains 19 development and 40 test excerpts. The offline integration tests cover a mocked provider, v3 checkpoint creation, human review records and evaluator v0.5. Adjudication can also read compatible v2 checkpoints. Evaluator v0.5 preserves the original assessment status and distinguishes inconclusive outcomes from clean negatives and technical failures.
 
 Technical checks and the M001 smoke call establish no scientific performance.
 On 2026-12-13 the owner approved [Variant B](docs/SCIENTIFIC_BENCHMARK_VALIDATION_PROTOCOL.md#owner-decision-of-2026-12-13-variant-b).

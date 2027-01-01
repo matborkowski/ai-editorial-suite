@@ -754,7 +754,7 @@ def test_reconcile_transaction_rollback(incident):
     db.close()
 
 
-def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
+def test_development_retained_set_with_resume(approved_batch, mock_live_sdk, tmp_path):
     """Simulate a separate development allocation with an isolated fake SDK."""
     options = approved_batch
     folder = benchmark_runner.ROOT
@@ -763,6 +763,8 @@ def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
         source / "development_cases.json", folder / "development_cases.json"
     )
     cases = json.loads((folder / "development_cases.json").read_bytes())
+    total = len(cases) * 3
+    assert total == 57
     # No production labels or test cases are needed by the mock plan.
     refs = [
         {"case_id": c["case_id"], "split": "development", "expected_class": "no_issue"}
@@ -775,8 +777,8 @@ def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
         {
             "manifest": manifest,
             "manifest-pin": freeze.create(freeze.ROOT, manifest, "mock"),
-            "total-calls": 60,
-            "max-pln": "30.016800",
+            "total-calls": total,
+            "max-pln": "28.515960",
             "max-calls": 2,
             "checkpoint": tmp_path / "mock-development.json",
         }
@@ -789,7 +791,7 @@ def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
     preview["output"] = tmp_path / "fresh.json"
     assert invoke(preview) == 0
     report = json.loads(preview["output"].read_bytes())
-    assert report["pending_calls"] == 60
+    assert report["pending_calls"] == total
     options["approved-pin"] = report["pin"]
     assert invoke_live(options) == 0
     state = json.loads(options["checkpoint"].read_bytes())
@@ -801,25 +803,27 @@ def test_development_sixty_with_resume(approved_batch, mock_live_sdk, tmp_path):
     assert mock_live_sdk[0].call_count == 2
 
     # Resume only this synthetic allocation, using a fresh receipt per batch.
-    for start in range(2, 60, 2):
+    for start in range(2, total, 2):
         options["expected-completed"] = start
+        options["max-calls"] = min(2, total - start)
         options["output"] = tmp_path / f"receipt-{start}.json"
         assert invoke_live(options) == 0
         receipt = json.loads(options["output"].read_bytes())
         assert receipt["approved_start_completed_calls"] == start
         assert receipt["pin"] == report["pin"]
         state = json.loads(options["checkpoint"].read_bytes())
-        assert len(state["records"]) == mock_live_sdk[0].call_count == start + 2
-        assert state["run_status"] == ("completed" if start == 58 else "paused")
+        end = min(start + 2, total)
+        assert len(state["records"]) == mock_live_sdk[0].call_count == end
+        assert state["run_status"] == ("completed" if end == total else "paused")
 
     assert [(r["case_id"], r["run"], r["status"]) for r in state["records"]] == [
         (case["case_id"], run, "completed") for case in cases for run in range(1, 4)
     ]
-    options["expected-completed"] = 60
+    options["expected-completed"] = total
     options["output"] = tmp_path / "extra.json"
     assert invoke_live(options) == 1
     assert not options["output"].exists()
-    assert mock_live_sdk[0].call_count == 60
+    assert mock_live_sdk[0].call_count == total
     assert all(client._client.is_closed for client in mock_live_sdk[1])
 
 

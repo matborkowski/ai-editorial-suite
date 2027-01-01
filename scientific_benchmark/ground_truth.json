@@ -186,18 +186,6 @@
     "human_verified": false
   },
   {
-    "case_id": "M017",
-    "split": "development",
-    "category": "sampling_preparation",
-    "expected_class": "missing_information",
-    "expected_issue": "homogenization not reported",
-    "scientific_rationale": "Representativeness of the small test portion cannot be evaluated.",
-    "expected_source_block_ids": [
-      "b001"
-    ],
-    "human_verified": false
-  },
-  {
     "case_id": "M018",
     "split": "test",
     "category": "sampling_preparation",

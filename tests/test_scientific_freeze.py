@@ -86,3 +86,21 @@ def test_checkout(repo, monkeypatch):
     monkeypatch.setattr(freeze, "revision", lambda root: "b" * 40)
     with pytest.raises(ValueError, match="revision"):
         freeze.verify(root, path, pin)
+
+
+def test_m10_retained_dataset_and_templates():
+    splits = freeze.snapshot(freeze.ROOT)["splits"]
+    for name, counts in [("development", (10, 4, 5)), ("test", (20, 10, 10))]:
+        split = splits[name]
+        assert split["classes"] == dict(zip(freeze.CLASSES, counts, strict=True))
+        assert "M017" not in split["ids"]
+        template = (
+            freeze.ROOT / "scientific_benchmark" / f"{name}_records_template.json"
+        )
+        records = json.loads(template.read_bytes())
+        assert sorted((row["case_id"], row["run"]) for row in records) == [
+            (key, run) for key in split["ids"] for run in range(1, 4)
+        ]
+        assert all(
+            row["status"] == "not_run" and not row["findings"] for row in records
+        )

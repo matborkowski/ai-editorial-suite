@@ -1,10 +1,17 @@
-# AES scientific methodology benchmark — draft v0.6 (synthetic smoke completed)
+# AES scientific methodology benchmark — draft v0.6 (M10 retained set)
 
-60 original synthetic English-language excerpts, not real manuscripts.
+59 of the original 60 synthetic English-language excerpts remain eligible.
 
-- development_cases.json: 20 cases (10 observed issues, 5 missing-information cases, 5 no-issue controls).
+- development_cases.json: 19 cases (10 observed issues, 4 missing-information cases, 5 no-issue controls).
 - test_cases.json: 40 cases (20 observed issues, 10 missing-information cases, 10 no-issue controls).
 - ground_truth.json: separate draft reference labels and rationales. Never include these in provider requests.
+
+M10 exclusion (2027-01-01): M017 was removed from development without
+replacement because the wording allowed competing interpretations of
+sample preparation. The test set is unchanged. The original source and
+reference remain in revision 3ba7e74. Preserve historical review records.
+Generate a new manifest and plan before execution. Earlier pins and
+checkpoints do not apply to the retained set. Final approval is pending.
 
 Each case contains one local source block. Block IDs are local to a case.
 The runner converts the fixture into an assessment context and validates
@@ -170,7 +177,7 @@ python -m ruff check src tests examples scientific_benchmark main_editorial.py s
 ```
 
 The [runner CLI](benchmark_runner.py) only plans runs. Three repetitions
-give 60 planned development calls and 120 planned test calls. Programmatic `run()`
+give 57 planned development calls and 120 planned test calls. Programmatic `run()`
 requires an explicitly supplied `ExternalMethodologyService`, authorized
 synthetic API request, journal configuration, split, checkpoint path and
 positive call limit. The service owns [reservations and settlement](../docs/API_BUDGET_CONTROL.md).

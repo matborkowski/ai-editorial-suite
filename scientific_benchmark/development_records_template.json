@@ -108,24 +108,6 @@
     "findings": []
   },
   {
-    "case_id": "M017",
-    "run": 1,
-    "status": "not_run",
-    "findings": []
-  },
-  {
-    "case_id": "M017",
-    "run": 2,
-    "status": "not_run",
-    "findings": []
-  },
-  {
-    "case_id": "M017",
-    "run": 3,
-    "status": "not_run",
-    "findings": []
-  },
-  {
     "case_id": "M019",
     "run": 1,
     "status": "not_run",
