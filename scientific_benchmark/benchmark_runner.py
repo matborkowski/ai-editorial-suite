@@ -82,13 +82,21 @@ def _plan(
     manifest_pin,
     total_calls,
     max_pln,
+    recovery=None,
     repeats=3,
 ):
     if split not in ("development", "test"):
         raise ValueError("Invalid split")
     if type(repeats) is not int or repeats < 1:
         raise ValueError("Invalid repeats")
-    frozen = freeze.verify(freeze.ROOT, Path(manifest), manifest_pin)
+    if recovery is None:
+        frozen = freeze.verify(freeze.ROOT, Path(manifest), manifest_pin)
+    else:
+        from scientific_benchmark.source_recovery import Recovery
+
+        if type(recovery) is not Recovery or split != "test":
+            raise ValueError("Invalid TEST recovery")
+        frozen = recovery.verify_manifest(Path(manifest), manifest_pin)
     cases = load_cases(
         split,
         expected_hash=frozen["sha256"][f"scientific_benchmark/{split}_cases.json"],
@@ -137,6 +145,7 @@ def preview(
     manifest_pin,
     total_calls,
     max_pln,
+    recovery=None,
     repeats=3,
 ):
     """Offline only. Review and retain this plan and pin separately before approval."""
@@ -145,6 +154,7 @@ def preview(
         config=config,
         split=split,
         checkpoint=checkpoint,
+        recovery=recovery,
         manifest=manifest,
         manifest_pin=manifest_pin,
         total_calls=total_calls,
@@ -154,7 +164,9 @@ def preview(
     pin = plan_pin(identity)
     unit, remaining, blocked = service.benchmark_availability()
     try:
-        state, _, _ = _resume_state(Path(checkpoint), service, cases, identity, pin)
+        state, _, _ = _resume_state(
+            Path(checkpoint), service, cases, identity, pin, recovery
+        )
     except (ValueError, BudgetError):
         # A failed history check must not look like a fresh, fully funded run.
         pending = None
@@ -164,6 +176,7 @@ def preview(
         identity=identity,
         pin=pin,
         pending_calls=pending,
+        **({"reviewed_invalid_calls": 1} if recovery and pending is not None else {}),
         maximum_pln=str(unit * total_calls),
         remaining_pln=str(remaining),
         requires_reconciliation=blocked,
@@ -195,7 +208,7 @@ def _save_guarded(checkpoint: Path, state: dict, pin: str) -> None:
     save(_guard_path(checkpoint), [pin, freeze.digest(checkpoint.read_bytes())])
 
 
-def _resume_state(checkpoint, service, cases, identity, approved_pin):
+def _resume_state(checkpoint, service, cases, identity, approved_pin, recovery=None):
     """Use the same recovery checks in preview and under the execution lock."""
     repeats = identity["repeats"]
     total_calls = identity["total_calls"]
@@ -205,9 +218,15 @@ def _resume_state(checkpoint, service, cases, identity, approved_pin):
     )
     if state["identity"] != identity:
         raise ValueError("Checkpoint identity mismatch")
-    if any(r["status"] != "completed" for r in state["records"]):
+    if recovery is not None:
+        recovery.validate(state, cases)
+    elif any(r["status"] != "completed" for r in state["records"]):
         raise ValueError("Unresolved run; reconcile ledger before continuing")
-    models = {r["execution"]["resolved_model_id"] for r in state["records"]}
+    models = {
+        r["execution"]["resolved_model_id"]
+        for r in state["records"]
+        if r["status"] == "completed"
+    }
     if len(models) > 1:
         raise ValueError("Provider-reported model changed; review experiment")
     done = {(r["case_id"], r["run"]) for r in state["records"]}
@@ -238,6 +257,7 @@ def run(
     manifest_pin,
     total_calls,
     max_pln,
+    recovery=None,
     repeats=3,
     request,
     max_calls,
@@ -272,6 +292,7 @@ def run(
         config=config,
         split=split,
         checkpoint=checkpoint,
+        recovery=recovery,
         manifest=manifest,
         manifest_pin=manifest_pin,
         total_calls=total_calls,
@@ -292,10 +313,11 @@ def run(
                 suffix = " for guard" if path == guard else ""
                 raise ValueError("Unresolved checkpoint temporary file" + suffix)
         state, done, models = _resume_state(
-            checkpoint, service, cases, identity, approved_pin
+            checkpoint, service, cases, identity, approved_pin, recovery
         )
         if expected_completed_calls is not None and (
-            len(done) != expected_completed_calls or max_calls > total_calls - len(done)
+            len(done) - int(recovery is not None) != expected_completed_calls
+            or max_calls > total_calls - len(done)
         ):
             raise ValueError("Approved batch progress changed")
         unit, available, blocked = service.benchmark_availability()

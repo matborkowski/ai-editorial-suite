@@ -61,6 +61,8 @@ def _arguments(argv: list[str] | None, *, live: bool = False) -> argparse.Namesp
         required=True,
         help="Trusted resolved path digest",
     )
+    parser.add_argument("--recovery-revision")
+    parser.add_argument("--reviewed-stop-pin")
     parser.add_argument("--split", choices=freeze.SPLITS, required=True)
     parser.add_argument("--repeats", type=int, required=True)
     parser.add_argument("--total-calls", type=int, required=True, help="Cumulative cap")
@@ -140,7 +142,14 @@ def _prepare(args: argparse.Namespace) -> tuple[dict, BudgetController, dict]:
     if len(set(paths)) != len(paths) or args.output.exists():
         raise ValueError("Report requires a separate new file")
 
-    frozen = freeze.verify(freeze.ROOT, manifest, args.manifest_pin)
+    recovery = None
+    if args.recovery_revision is not None or args.reviewed_stop_pin is not None:
+        from scientific_benchmark.source_recovery import Recovery
+
+        recovery = Recovery(args.recovery_revision or "", args.reviewed_stop_pin or "")
+        frozen = recovery.verify_manifest(manifest, args.manifest_pin)
+    else:
+        frozen = freeze.verify(freeze.ROOT, manifest, args.manifest_pin)
     planned = frozen["splits"][args.split]["count"] * args.repeats
     if type(planned) is not int or not args.total_calls <= planned <= MAX_PLAN_SIZE:
         raise ValueError("Invalid plan size")
@@ -169,6 +178,8 @@ def _prepare(args: argparse.Namespace) -> tuple[dict, BudgetController, dict]:
         total_calls=args.total_calls,
         max_pln=args.max_pln,
     )
+    if recovery:
+        plan_options["recovery"] = recovery
     plan = benchmark_runner.preview(service, **plan_options)
     budget_identity = plan["identity"]["experiment_settings"]["budget"]
     if (
@@ -191,6 +202,14 @@ def _prepare(args: argparse.Namespace) -> tuple[dict, BudgetController, dict]:
         "pin": plan["pin"],
         "identity": plan["identity"],
     }
+    if recovery:
+        report.update(
+            recovery_revision=recovery.revision, reviewed_stop_pin=recovery.stop_pin
+        )
+        if pending is not None:
+            report["attempted_calls"] = args.total_calls - pending
+            report["reviewed_invalid_calls"] = plan["reviewed_invalid_calls"]
+            report["completed_calls"] -= plan["reviewed_invalid_calls"]
     return report, budget, plan_options
 
 

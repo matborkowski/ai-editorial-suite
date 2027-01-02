@@ -94,11 +94,21 @@ def _execute(args):
             approved_pin=args.approved_pin,
             expected_completed_calls=args.expected_completed,
         )
+    reviewed = report.get("reviewed_invalid_calls", 0)
     return {
+        **(
+            {
+                "reviewed_invalid_calls": reviewed,
+                "attempted_calls": len(state["records"]),
+            }
+            if reviewed
+            else {}
+        ),
         "run_status": state["run_status"],
         "stop_reason": state["stop_reason"],
         "completed_calls": sum(r["status"] == "completed" for r in state["records"]),
-        "unresolved_calls": sum(r["status"] != "completed" for r in state["records"]),
+        "unresolved_calls": sum(r["status"] != "completed" for r in state["records"])
+        - reviewed,
     }
 
 
